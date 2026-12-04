@@ -115,11 +115,35 @@ Pré-requisito: Docker instalado.
 # uma vez por máquina: rede compartilhada com as outras equipes
 docker network create delivery-net
 
+# opcional: copie as variáveis e ajuste o que precisar (sem .env valem os padrões)
+cp .env.example .env
+
 # sobe os 3 serviços + bancos
 docker compose up --build
 ```
 
 Health check: `GET http://localhost:8010/actuator/health` (e 8011, 8012).
+
+| Container | Porta na máquina | Rede(s) |
+|-----------|------------------|---------|
+| `frota` | 8010 | `logistica-interna`, `delivery-net` |
+| `tracking` | 8011 | `logistica-interna`, `delivery-net` |
+| `despacho` | 8012 | `logistica-interna`, `delivery-net` |
+| `frota-db` (PostgreSQL) | 5410 | `logistica-interna` |
+| `tracking-db` (PostgreSQL) | 5411 | `logistica-interna` |
+| `despacho-db` (PostgreSQL) | 5412 | `logistica-interna` |
+
+Os bancos ficam só na rede interna: as outras equipes falam com a Logística apenas por HTTP, pela `delivery-net`. Dentro do Docker os serviços se chamam pelo nome (`http://frota:8010`, `http://despacho:8012`). As URLs das outras equipes (`AUTH_URL`, `RESTAURANTES_URL`, `PEDIDOS_URL`) têm valores provisórios no `.env.example` e devem ser trocadas quando cada equipe publicar o nome do seu container.
+
+Comandos úteis:
+
+```bash
+docker compose logs -f despacho     # logs de um serviço
+docker compose up --build frota     # recompila e sobe só um serviço (e o banco dele)
+docker compose up -d frota-db       # sobe só um banco, para rodar o serviço pela IDE
+docker compose down                 # para tudo (mantém os dados)
+docker compose down -v              # para tudo e apaga os bancos
+```
 
 ### Rodando um serviço fora do Docker
 
@@ -166,7 +190,7 @@ IS_delivery_logistica/
 ├── docs/                 # contratos OpenAPI, diagramas, requisitos
 ├── .github/              # CI e templates de PR e issue
 ├── docker-compose.yml
-├── .env.example
+├── .env.example         # copie para .env para mudar portas/URLs
 ├── CONTRIBUTING.md       # regras de branch, commit e PR
 └── README.md
 ```
