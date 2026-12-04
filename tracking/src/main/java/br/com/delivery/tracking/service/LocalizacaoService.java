@@ -3,6 +3,7 @@ package br.com.delivery.tracking.service;
 import br.com.delivery.tracking.dto.LocalizacaoRequest;
 import br.com.delivery.tracking.dto.LocalizacaoResponse;
 import br.com.delivery.tracking.entity.Localizacao;
+import br.com.delivery.tracking.exception.RecursoNaoEncontradoException;
 import br.com.delivery.tracking.repository.LocalizacaoRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +50,7 @@ public class LocalizacaoService {
     public LocalizacaoResponse ultima(String despachoId) {
         return repository.findFirstByDespachoIdOrderByRegistradoEmDesc(despachoId)
                 .map(LocalizacaoResponse::de)
-                .orElseThrow(() -> new RuntimeException());
+                .orElseThrow(() -> new RecursoNaoEncontradoException("A última localização do despacho de Id " + despachoId + " não foi encontrada."));
     }
 
     @Transactional(readOnly = true)
