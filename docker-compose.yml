@@ -1,10 +1,16 @@
-# Logística (Equipe 4) — bancos de dados
-# Um Postgres por serviço (Database per Service).
-# Por enquanto só os bancos; os serviços entram aqui quando os Dockerfiles estiverem prontos.
+# Logística (Equipe 4): Frota, Tracking e Despacho, cada um com seu Postgres (Database per Service).
 #
-# Subir:   docker compose up -d
-# Parar:   docker compose down
-# Zerar:   docker compose down -v   (apaga os dados)
+# Uma vez por máquina, crie a rede compartilhada da turma:
+#   docker network create delivery-net
+#
+# Subir tudo:  docker compose up --build
+# Parar:       docker compose down
+# Zerar:       docker compose down -v   (apaga os dados)
+#
+# Redes:
+#   - logistica-interna: nossos serviços e bancos. Os bancos ficam só aqui, então
+#     nenhuma outra equipe acessa nosso banco diretamente (só via HTTP).
+#   - delivery-net: rede da turma, para chamar e ser chamado pelas outras equipes.
 
 services:
   frota-db:
@@ -18,11 +24,30 @@ services:
       - "5410:5432"
     volumes:
       - frota-data:/var/lib/postgresql/data
+    networks:
+      - logistica-interna
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U frota -d frota"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  frota:
+    build: ./frota
+    container_name: frota
+    restart: unless-stopped
+    environment:
+      DATASOURCE_URL: jdbc:postgresql://frota-db:5432/frota
+      DATASOURCE_USERNAME: frota
+      DATASOURCE_PASSWORD: frota
+    ports:
+      - "8010:8010"
+    depends_on:
+      frota-db:
+        condition: service_healthy
+    networks:
+      - logistica-interna
+      - delivery-net
 
   tracking-db:
     image: postgres:16-alpine
@@ -35,11 +60,31 @@ services:
       - "5411:5432"
     volumes:
       - tracking-data:/var/lib/postgresql/data
+    networks:
+      - logistica-interna
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tracking -d tracking"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  tracking:
+    build: ./tracking
+    container_name: tracking
+    restart: unless-stopped
+    environment:
+      DATASOURCE_URL: jdbc:postgresql://tracking-db:5432/tracking
+      DATASOURCE_USERNAME: tracking
+      DATASOURCE_PASSWORD: tracking
+      DESPACHO_URL: http://despacho:8012
+    ports:
+      - "8011:8011"
+    depends_on:
+      tracking-db:
+        condition: service_healthy
+    networks:
+      - logistica-interna
+      - delivery-net
 
   despacho-db:
     image: postgres:16-alpine
@@ -52,11 +97,39 @@ services:
       - "5412:5432"
     volumes:
       - despacho-data:/var/lib/postgresql/data
+    networks:
+      - logistica-interna
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U despacho -d despacho"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  despacho:
+    build: ./despacho
+    container_name: despacho
+    restart: unless-stopped
+    environment:
+      DATASOURCE_URL: jdbc:postgresql://despacho-db:5432/despacho
+      DATASOURCE_USERNAME: despacho
+      DATASOURCE_PASSWORD: despacho
+      FROTA_URL: http://frota:8010
+      TRACKING_URL: http://tracking:8011
+    ports:
+      - "8012:8012"
+    depends_on:
+      despacho-db:
+        condition: service_healthy
+    networks:
+      - logistica-interna
+      - delivery-net
+
+networks:
+  logistica-interna:
+    name: logistica-interna
+  delivery-net:
+    name: delivery-net
+    external: true
 
 volumes:
   frota-data:
