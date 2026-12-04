@@ -1,5 +1,8 @@
 package br.com.delivery.tracking.exception;
 
+import br.com.delivery.tracking.service.LocalizacaoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -9,6 +12,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ResponseEntity<ErroResponse> naoEncontrado(RecursoNaoEncontradoException erro) {
@@ -27,6 +32,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErroResponse> jsonInvalido(HttpMessageNotReadableException erro){
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ErroResponse.de("Json inválido, verifique a sintaxe"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErroResponse> erroInesperado(Exception e){
+        log.error("Erro inesperado no tracking", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ErroResponse.de("Ocorreu um erro inesperado"));
     }
 
 }
