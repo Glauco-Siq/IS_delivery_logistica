@@ -1,5 +1,6 @@
 package br.com.delivery.despacho.controllers;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -147,5 +148,87 @@ class DespachoControllerTest {
                 .content(bodyInvalido))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.erro").value(true));
+    }
+
+    @Test
+    void deveRetornar200AoConsultarDespachoPorId() throws Exception {
+        UUID id = UUID.randomUUID();
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, UUID.randomUUID(), UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now()
+        );
+
+        when(despachoService.consultarDespacho(id)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/despachos/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.distanciaMetros").value(1840))
+            .andExpect(jsonPath("$.freteCentavos").value(776));
+    }
+
+    @Test
+    void deveRetornar422QuandoNaoHaEntregadorDisponivel() throws Exception {
+        when(despachoService.alocarDespacho(any()))
+            .thenThrow(new BusinessException("Nenhum entregador disponível no momento", HttpStatus.UNPROCESSABLE_ENTITY));
+
+        String body = """
+            {
+              "pedidoId": "%s",
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "latitudeDestino": -8.8910,
+              "longitudeDestino": -36.4820
+            }
+            """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().is(422))
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Nenhum entregador disponível no momento"));
+    }
+
+    @Test
+    void deveRetornar409AoCancelarDespachoJaConcluido() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(despachoService.cancelarDespacho(id))
+            .thenThrow(new BusinessException("Não é possível cancelar um despacho já concluído ou cancelado", HttpStatus.CONFLICT));
+
+        mockMvc.perform(patch("/api/v1/despachos/{id}/cancelar", id))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.erro").value(true));
+    }
+
+    @Test
+    void deveInformarOCampoInvalidoNaMensagemDe400() throws Exception {
+        String semPedidoId = """
+            {
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "latitudeDestino": -8.8910,
+              "longitudeDestino": -36.4820
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(semPedidoId))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.mensagem").value(startsWith("pedidoId: ")));
+    }
+
+    @Test
+    void deveRetornar500SemExporDetalhesQuandoOcorreErroInesperado() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(despachoService.consultarDespacho(id)).thenThrow(new IllegalStateException("banco fora do ar"));
+
+        mockMvc.perform(get("/api/v1/despachos/{id}", id))
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Erro interno no serviço de despacho"));
     }
 }
