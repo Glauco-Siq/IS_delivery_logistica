@@ -21,6 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -177,6 +178,145 @@ class DespachoServiceImplTest {
         );
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verifyNoInteractions(frotaClient);
+    }
+
+    @Test
+    void deveCobrarSoATaxaBaseQuandoOrigemEDestinoSaoIguais() {
+        FreteResponseDTO res = service.calcularFrete(new FreteRequestDTO(-8.8829, -36.4966, -8.8829, -36.4966));
+
+        assertEquals(0, res.distanciaMetros());
+        assertEquals(500, res.freteCentavos());
+    }
+
+    @Test
+    void deveSalvarODespachoComDistanciaFreteECoordenadas() {
+        UUID pedidoId = UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(
+            List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL"))
+        );
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820));
+
+        ArgumentCaptor<Despacho> salvo = ArgumentCaptor.forClass(Despacho.class);
+        verify(despachoRepository).save(salvo.capture());
+        Despacho d = salvo.getValue();
+        assertEquals(pedidoId, d.getPedidoId());
+        assertEquals(entregadorId, d.getEntregadorId());
+        assertEquals(-8.8829, d.getLatitudeOrigem());
+        assertEquals(-36.4966, d.getLongitudeOrigem());
+        assertEquals(-8.8910, d.getLatitudeDestino());
+        assertEquals(-36.4820, d.getLongitudeDestino());
+        assertEquals(1840, d.getDistanciaMetros());
+        assertEquals(776, d.getFreteCentavos());
+        assertEquals(StatusDespacho.ALOCADO, d.getStatus());
+    }
+
+    @Test
+    void deveLancar422QuandoTodosOsEntregadoresForamPegosPorOutroDespacho() {
+        UUID pedidoId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(
+            new EntregadorFrotaDTO(UUID.randomUUID(), "Entregador 1", "DISPONIVEL"),
+            new EntregadorFrotaDTO(UUID.randomUUID(), "Entregador 2", "DISPONIVEL")
+        ));
+        when(frotaClient.atualizarStatus(any(UUID.class), eq("OCUPADO"))).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820))
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        verify(frotaClient, times(2)).atualizarStatus(any(UUID.class), eq("OCUPADO"));
+        verify(despachoRepository, never()).save(any());
+        verifyNoInteractions(trackingClient);
+    }
+
+    @Test
+    void deveConsultarDespachoPorId() {
+        UUID despachoId = UUID.randomUUID();
+        Despacho despacho = new Despacho();
+        despacho.setId(despachoId);
+        despacho.setStatus(StatusDespacho.ALOCADO);
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.of(despacho));
+
+        DespachoResponseDTO res = service.consultarDespacho(despachoId);
+
+        assertEquals(despachoId, res.id());
+        assertEquals(StatusDespacho.ALOCADO, res.status());
+    }
+
+    @Test
+    void deveLancar404AoConsultarDespachoInexistente() {
+        UUID despachoId = UUID.randomUUID();
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.consultarDespacho(despachoId)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        assertEquals("Despacho não encontrado", ex.getMessage());
+    }
+
+    @Test
+    void deveConsultarDespachoPeloPedido() {
+        UUID pedidoId = UUID.randomUUID();
+        Despacho despacho = new Despacho();
+        despacho.setId(UUID.randomUUID());
+        despacho.setPedidoId(pedidoId);
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.of(despacho));
+
+        DespachoResponseDTO res = service.consultarPorPedidoId(pedidoId);
+
+        assertEquals(pedidoId, res.pedidoId());
+    }
+
+    @Test
+    void deveLancar404QuandoPedidoNaoTemDespacho() {
+        UUID pedidoId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.consultarPorPedidoId(pedidoId)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        assertEquals("Despacho não encontrado para o pedido informado", ex.getMessage());
+    }
+
+    @Test
+    void deveLancar404AoCancelarDespachoInexistente() {
+        UUID despachoId = UUID.randomUUID();
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.cancelarDespacho(despachoId)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        verifyNoInteractions(frotaClient);
+    }
+
+    @Test
+    void deveLancar409AoTentarCancelarDespachoJaEntregue() {
+        UUID despachoId = UUID.randomUUID();
+        Despacho despacho = new Despacho();
+        despacho.setId(despachoId);
+        despacho.setStatus(StatusDespacho.ENTREGUE);
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.of(despacho));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.cancelarDespacho(despachoId)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(despachoRepository, never()).save(any());
         verifyNoInteractions(frotaClient);
     }
 }
