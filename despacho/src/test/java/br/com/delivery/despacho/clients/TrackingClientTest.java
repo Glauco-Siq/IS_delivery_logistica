@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,6 +104,36 @@ class TrackingClientTest {
         assertDoesNotThrow(() ->
             trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID())
         );
+        server.verify();
+    }
+
+    @Test
+    void deveLerAUltimaPosicaoDoTracking() {
+        UUID despachoId = UUID.randomUUID();
+        server.expect(requestTo("http://localhost:8011/api/v1/entregas/" + despachoId + "/localizacao"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("Authorization", "Bearer abc"))
+            .andRespond(withSuccess("""
+                {"id": "%s", "despachoId": "%s", "latitude": -8.887, "longitude": -36.489,
+                 "registradoEm": "2026-12-05T20:00:00Z"}
+                """.formatted(UUID.randomUUID(), despachoId), MediaType.APPLICATION_JSON));
+
+        Optional<TrackingClient.Posicao> posicao = trackingClient.ultimaPosicao(despachoId, "Bearer abc");
+
+        assertTrue(posicao.isPresent());
+        assertEquals(-8.887, posicao.get().latitude());
+        assertEquals(-36.489, posicao.get().longitude());
+        assertEquals(Instant.parse("2026-12-05T20:00:00Z"), posicao.get().registradoEm());
+        server.verify();
+    }
+
+    @Test
+    void semPosicaoNoTrackingDevolveVazio() {
+        UUID despachoId = UUID.randomUUID();
+        server.expect(requestTo("http://localhost:8011/api/v1/entregas/" + despachoId + "/localizacao"))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertTrue(trackingClient.ultimaPosicao(despachoId, null).isEmpty());
         server.verify();
     }
 }

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.RastreioResponseDTO;
 import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.exceptions.BusinessException;
 import br.com.delivery.despacho.services.DespachoService;
@@ -326,5 +327,24 @@ class DespachoControllerTest {
                 .content("{}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.mensagem").value(startsWith("status: ")));
+    }
+
+    @Test
+    void deveRetornarORastreioPeloPedidoRepassandoOToken() throws Exception {
+        RastreioResponseDTO rastreio = new RastreioResponseDTO(
+            UUID.randomUUID(), "ped-1", StatusDespacho.EM_ROTA, "saiu_para_entrega",
+            UUID.randomUUID(), "Carlos", -8.887, -36.489, Instant.parse("2026-12-05T20:00:00Z"),
+            1840, 920, 0.5, 3
+        );
+        when(despachoService.rastrearPorPedido("ped-1", "Bearer abc")).thenReturn(rastreio);
+
+        mockMvc.perform(get("/api/v1/despachos/rastreio")
+                .param("pedido_id", "ped-1")
+                .header("Authorization", "Bearer abc"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.entregadorNome").value("Carlos"))
+            .andExpect(jsonPath("$.statusPedido").value("saiu_para_entrega"))
+            .andExpect(jsonPath("$.progresso").value(0.5))
+            .andExpect(jsonPath("$.etaMin").value(3));
     }
 }

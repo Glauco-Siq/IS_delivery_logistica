@@ -4,10 +4,12 @@ import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
 import br.com.delivery.despacho.clients.NotificacoesClient;
 import br.com.delivery.despacho.clients.TrackingClient;
+import br.com.delivery.despacho.clients.TrackingClient.Posicao;
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.RastreioResponseDTO;
 import br.com.delivery.despacho.entities.Despacho;
 import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.exceptions.BusinessException;
@@ -40,6 +42,10 @@ public class DespachoServiceImpl implements DespachoService{
 
     @Value("${frete.por-km-centavos}")
     private int fretePorKmCentavos;
+
+    /** Velocidade média usada no tempo estimado de chegada. */
+    @Value("${rastreio.velocidade-media-kmh:25}")
+    private double velocidadeMediaKmh;
 
     public record ResultadoAlocacao(DespachoResponseDTO despacho, boolean criadoAgora) {}
     @Override
@@ -183,6 +189,81 @@ public class DespachoServiceImpl implements DespachoService{
         }
 
         return DespachoResponseDTO.fromEntity(atualizado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RastreioResponseDTO rastrearPorPedido(String pedidoId, String authorization) {
+        Despacho despacho = despachoRepository.findByPedidoId(pedidoId)
+            .orElseThrow(() -> new BusinessException(
+                "Despacho não encontrado para o pedido informado",
+                HttpStatus.NOT_FOUND
+            ));
+        StatusDespacho status = despacho.getStatus();
+        int total = despacho.getDistanciaMetros() != null ? despacho.getDistanciaMetros() : 0;
+
+        String nome = frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), authorization);
+
+        boolean emAndamento = status == StatusDespacho.ALOCADO
+            || status == StatusDespacho.COLETADO
+            || status == StatusDespacho.EM_ROTA;
+        Posicao posicao = emAndamento
+            ? trackingClient.ultimaPosicao(despacho.getId(), authorization).orElse(null)
+            : null;
+
+        int restante;
+        double progresso;
+        if (status == StatusDespacho.ENTREGUE) {
+            restante = 0;
+            progresso = 1.0;
+        } else if (status == StatusDespacho.CANCELADO) {
+            restante = 0;
+            progresso = 0.0;
+        } else if (posicao != null && (status == StatusDespacho.COLETADO || status == StatusDespacho.EM_ROTA)) {
+            restante = Haversine.calcularDistanciaMetros(
+                posicao.latitude(), posicao.longitude(),
+                despacho.getLatitudeDestino(), despacho.getLongitudeDestino());
+            progresso = total > 0 ? Math.min(Math.max(1.0 - (double) restante / total, 0.0), 1.0) : 1.0;
+        } else {
+            // Ainda não saiu (ou sem posição): falta o trajeto todo
+            restante = total;
+            progresso = 0.0;
+        }
+
+        return new RastreioResponseDTO(
+            despacho.getId(),
+            despacho.getPedidoId(),
+            status,
+            statusDoPedido(status),
+            despacho.getEntregadorId(),
+            nome,
+            posicao != null ? posicao.latitude() : null,
+            posicao != null ? posicao.longitude() : null,
+            posicao != null ? posicao.registradoEm() : null,
+            total,
+            restante,
+            progresso,
+            minutosAte(restante)
+        );
+    }
+
+    /** Status da entrega traduzido para os status de pedido usados pelo front. */
+    static String statusDoPedido(StatusDespacho status) {
+        return switch (status) {
+            case PENDENTE, ALOCADO -> "em_preparo";
+            case COLETADO, EM_ROTA -> "saiu_para_entrega";
+            case ENTREGUE -> "entregue";
+            case CANCELADO -> "cancelado";
+        };
+    }
+
+    private int minutosAte(int metros) {
+        if (metros <= 0) {
+            return 0;
+        }
+        double kmh = velocidadeMediaKmh > 0 ? velocidadeMediaKmh : 25.0;
+        double metrosPorMinuto = kmh * 1000.0 / 60.0;
+        return (int) Math.ceil(metros / metrosPorMinuto);
     }
 
     private int calcularValorFreteCentavos(Integer distanciaMetros) {

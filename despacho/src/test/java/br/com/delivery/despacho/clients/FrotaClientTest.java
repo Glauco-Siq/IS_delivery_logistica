@@ -119,4 +119,27 @@ class FrotaClientTest {
         assertEquals(HttpStatus.NOT_FOUND, erro.getStatusCode());
         server.verify();
     }
+
+    @Test
+    void deveBuscarONomeDoEntregadorRepassandoOToken() {
+        UUID id = UUID.randomUUID();
+        server.expect(requestTo("http://localhost:8010/api/v1/entregadores/" + id))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("Authorization", "Bearer abc"))
+            .andRespond(withSuccess("{\"id\": \"" + id + "\", \"nome\": \"Carlos\", \"status\": \"ocupado\"}",
+                MediaType.APPLICATION_JSON));
+
+        assertEquals("Carlos", frotaClient.buscarNomeEntregador(id, "Bearer abc"));
+        server.verify();
+    }
+
+    @Test
+    void nomeDoEntregadorEhNuloQuandoFrotaNaoEncontra() {
+        UUID id = UUID.randomUUID();
+        server.expect(requestTo("http://localhost:8010/api/v1/entregadores/" + id))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertNull(frotaClient.buscarNomeEntregador(id, null));
+        server.verify();
+    }
 }

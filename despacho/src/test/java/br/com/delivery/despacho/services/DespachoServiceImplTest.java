@@ -12,6 +12,7 @@ import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.RastreioResponseDTO;
 import br.com.delivery.despacho.entities.Despacho;
 import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.exceptions.BusinessException;
@@ -424,5 +425,103 @@ class DespachoServiceImplTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    // Origem e destino a ~1840 m (mesmas coordenadas dos testes de frete)
+    private Despacho despachoParaRastreio(StatusDespacho status) {
+        Despacho despacho = new Despacho();
+        despacho.setId(UUID.randomUUID());
+        despacho.setPedidoId("ped-1");
+        despacho.setEntregadorId(UUID.randomUUID());
+        despacho.setLatitudeOrigem(-8.8829);
+        despacho.setLongitudeOrigem(-36.4966);
+        despacho.setLatitudeDestino(-8.8910);
+        despacho.setLongitudeDestino(-36.4820);
+        despacho.setDistanciaMetros(1840);
+        despacho.setStatus(status);
+        return despacho;
+    }
+
+    @Test
+    void rastreioEmRotaCalculaProgressoETempoPelaUltimaPosicao() {
+        ReflectionTestUtils.setField(service, "velocidadeMediaKmh", 25.0);
+        Despacho despacho = despachoParaRastreio(StatusDespacho.EM_ROTA);
+        when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
+        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), "Bearer abc")).thenReturn("Carlos");
+        // Ponto no meio do caminho entre origem e destino
+        when(trackingClient.ultimaPosicao(despacho.getId(), "Bearer abc")).thenReturn(Optional.of(
+            new TrackingClient.Posicao(-8.88695, -36.4893, Instant.parse("2026-12-05T20:00:00Z"))));
+
+        RastreioResponseDTO r = service.rastrearPorPedido("ped-1", "Bearer abc");
+
+        assertEquals("Carlos", r.entregadorNome());
+        assertEquals("saiu_para_entrega", r.statusPedido());
+        assertEquals(-8.88695, r.latitudeAtual());
+        assertTrue(r.progresso() > 0.4 && r.progresso() < 0.6, "progresso " + r.progresso());
+        assertTrue(r.distanciaRestanteMetros() > 800 && r.distanciaRestanteMetros() < 1000);
+        // ~920 m a 25 km/h (~417 m/min) = 3 minutos
+        assertEquals(3, r.etaMin());
+    }
+
+    @Test
+    void rastreioAlocadoAindaNaoSaiu() {
+        Despacho despacho = despachoParaRastreio(StatusDespacho.ALOCADO);
+        when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
+        when(trackingClient.ultimaPosicao(despacho.getId(), null)).thenReturn(Optional.empty());
+
+        RastreioResponseDTO r = service.rastrearPorPedido("ped-1", null);
+
+        assertEquals("em_preparo", r.statusPedido());
+        assertEquals(0.0, r.progresso());
+        assertEquals(1840, r.distanciaRestanteMetros());
+        assertTrue(r.etaMin() > 0);
+        assertNull(r.entregadorNome());
+        assertNull(r.latitudeAtual());
+    }
+
+    @Test
+    void rastreioEntregueEstaCompletoSemConsultarTracking() {
+        Despacho despacho = despachoParaRastreio(StatusDespacho.ENTREGUE);
+        when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
+
+        RastreioResponseDTO r = service.rastrearPorPedido("ped-1", null);
+
+        assertEquals("entregue", r.statusPedido());
+        assertEquals(1.0, r.progresso());
+        assertEquals(0, r.etaMin());
+        verifyNoInteractions(trackingClient);
+    }
+
+    @Test
+    void rastreioCanceladoNaoTemTempoEstimado() {
+        Despacho despacho = despachoParaRastreio(StatusDespacho.CANCELADO);
+        when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
+
+        RastreioResponseDTO r = service.rastrearPorPedido("ped-1", null);
+
+        assertEquals("cancelado", r.statusPedido());
+        assertEquals(0, r.etaMin());
+        verifyNoInteractions(trackingClient);
+    }
+
+    @Test
+    void rastreioDePedidoSemDespachoDa404() {
+        when(despachoRepository.findByPedidoId("ped-x")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.rastrearPorPedido("ped-x", null)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void statusDaEntregaViraStatusDoPedido() {
+        assertEquals("em_preparo", DespachoServiceImpl.statusDoPedido(StatusDespacho.PENDENTE));
+        assertEquals("em_preparo", DespachoServiceImpl.statusDoPedido(StatusDespacho.ALOCADO));
+        assertEquals("saiu_para_entrega", DespachoServiceImpl.statusDoPedido(StatusDespacho.COLETADO));
+        assertEquals("saiu_para_entrega", DespachoServiceImpl.statusDoPedido(StatusDespacho.EM_ROTA));
+        assertEquals("entregue", DespachoServiceImpl.statusDoPedido(StatusDespacho.ENTREGUE));
+        assertEquals("cancelado", DespachoServiceImpl.statusDoPedido(StatusDespacho.CANCELADO));
     }
 }
