@@ -12,4 +12,5 @@ public interface EntregadorRepository extends JpaRepository<Entregador, UUID> {
     List<Entregador> findByStatusEntregador(StatusEntregador statusEntregador);
     boolean existsByCpf(String cpf);
     boolean existsByTelefone(String telefone);
+    boolean existsByTelefoneAndIdNot(String telefone, UUID id);
 }
