@@ -1,0 +1,182 @@
+package br.com.delivery.despacho.services;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import br.com.delivery.despacho.clients.FrotaClient;
+import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
+import br.com.delivery.despacho.clients.TrackingClient;
+import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
+import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
+import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.Despacho;
+import br.com.delivery.despacho.entities.StatusDespacho;
+import br.com.delivery.despacho.exceptions.BusinessException;
+import br.com.delivery.despacho.repositories.DespachoRepository;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class DespachoServiceImplTest {
+
+    @Mock
+    private DespachoRepository despachoRepository;
+
+    @Mock
+    private FrotaClient frotaClient;
+
+    @Mock
+    private TrackingClient trackingClient;
+
+    @InjectMocks
+    private DespachoServiceImpl service;
+
+    @BeforeEach
+    void setup() {
+        ReflectionTestUtils.setField(service, "freteBaseCentavos", 500);
+        ReflectionTestUtils.setField(service, "fretePorKmCentavos", 150);
+    }
+
+    @Test
+    void deveCalcularFreteCorretamente() {
+        FreteRequestDTO req = new FreteRequestDTO(-8.8829, -36.4966, -8.8910, -36.4820);
+
+        FreteResponseDTO res = service.calcularFrete(req);
+
+        assertEquals(1840, res.distanciaMetros());
+        assertEquals(776, res.freteCentavos());
+    }
+
+    @Test
+    void deveAlocarDespachoComSucesso() {
+        UUID pedidoId = UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        UUID despachoId = UUID.randomUUID();
+
+        DespachoRequestDTO req = new DespachoRequestDTO(
+            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820
+        );
+
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(
+            List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL"))
+        );
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> {
+            Despacho d = inv.getArgument(0);
+            d.setId(despachoId);
+            return d;
+        });
+
+        DespachoResponseDTO res = service.alocarDespacho(req);
+
+        assertEquals(despachoId, res.id());
+        assertEquals(entregadorId, res.entregadorId());
+        assertEquals(StatusDespacho.ALOCADO, res.status());
+        verify(trackingClient).criarRastreio(despachoId, pedidoId, entregadorId);
+    }
+
+    @Test
+    void deveGarantirIdempotenciaQuandoPedidoJaFoiAlocado() {
+        UUID pedidoId = UUID.randomUUID();
+        Despacho existente = new Despacho();
+        existente.setId(UUID.randomUUID());
+        existente.setPedidoId(pedidoId);
+        existente.setStatus(StatusDespacho.ALOCADO);
+
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.of(existente));
+
+        DespachoRequestDTO req = new DespachoRequestDTO(
+            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820
+        );
+
+        DespachoResponseDTO res = service.alocarDespacho(req);
+
+        assertEquals(existente.getId(), res.id());
+        verifyNoInteractions(frotaClient, trackingClient);
+        verify(despachoRepository, never()).save(any());
+    }
+
+    @Test
+    void deveTentarProximoEntregadorEmCasoDeConcorrenciaNaFrota() {
+        UUID pedidoId = UUID.randomUUID();
+        UUID primeiroId = UUID.randomUUID();
+        UUID segundoId = UUID.randomUUID();
+
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(
+            new EntregadorFrotaDTO(primeiroId, "Entregador 1", "DISPONIVEL"),
+            new EntregadorFrotaDTO(segundoId, "Entregador 2", "DISPONIVEL")
+        ));
+        when(frotaClient.atualizarStatus(primeiroId, "OCUPADO")).thenReturn(false); // 409 Conflict
+        when(frotaClient.atualizarStatus(segundoId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.alocarDespacho(
+            new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820)
+        );
+
+        assertEquals(segundoId, res.entregadorId());
+    }
+
+    @Test
+    void deveLancar422QuandoNaoHouverEntregadorDisponivel() {
+        UUID pedidoId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820))
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        verifyNoInteractions(trackingClient);
+    }
+
+    @Test
+    void deveCancelarDespachoELiberarEntregadorNaFrota() {
+        UUID despachoId = UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+
+        Despacho despacho = new Despacho();
+        despacho.setId(despachoId);
+        despacho.setEntregadorId(entregadorId);
+        despacho.setStatus(StatusDespacho.ALOCADO);
+
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.of(despacho));
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.cancelarDespacho(despachoId);
+
+        assertEquals(StatusDespacho.CANCELADO, res.status());
+        verify(frotaClient).atualizarStatus(entregadorId, "DISPONIVEL");
+    }
+
+    @Test
+    void deveLancar409AoTentarCancelarDespachoJaCancelado() {
+        UUID despachoId = UUID.randomUUID();
+        Despacho despacho = new Despacho();
+        despacho.setId(despachoId);
+        despacho.setStatus(StatusDespacho.CANCELADO);
+
+        when(despachoRepository.findById(despachoId)).thenReturn(Optional.of(despacho));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.cancelarDespacho(despachoId)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verifyNoInteractions(frotaClient);
+    }
+}
