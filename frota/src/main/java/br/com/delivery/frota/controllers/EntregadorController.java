@@ -23,7 +23,7 @@ public class EntregadorController {
     public ResponseEntity<EntregadorResponse> cadastrarEntregador(@RequestBody EntregadorRequestDto entregadorRequestDto){
         return ResponseEntity.status(HttpStatus.CREATED).body(entregadorService.cadastrarEntregador(entregadorRequestDto));
     }
-    @GetMapping
+    @GetMapping(params = "status")
     public ResponseEntity<List<EntregadorResponse>> listaEntregadoresPorStatus(@RequestParam(required = false) StatusEntregador status){
         return ResponseEntity.ok(entregadorService.listarEntregadoresPorStatus(status));
     }
