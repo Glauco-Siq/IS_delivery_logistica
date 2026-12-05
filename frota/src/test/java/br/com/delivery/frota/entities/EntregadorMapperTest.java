@@ -43,6 +43,7 @@ class EntregadorMapperTest {
 
         entregador.antesDeCriar();
 
+        assertThat(entregador.getId()).isNotNull();
         assertThat(entregador.getCriadoEm()).isNotNull();
         assertThat(entregador.getStatusEntregador()).isEqualTo(StatusEntregador.DISPONIVEL);
     }
@@ -50,12 +51,15 @@ class EntregadorMapperTest {
     @Test
     void prePersistNaoSobrescreveValoresInformados() {
         Instant criadoEm = Instant.parse("2026-01-01T00:00:00Z");
+        UUID idPerfis = UUID.randomUUID();
         Entregador entregador = new Entregador();
+        entregador.setId(idPerfis);
         entregador.setCriadoEm(criadoEm);
         entregador.setStatusEntregador(StatusEntregador.INATIVO);
 
         entregador.antesDeCriar();
 
+        assertThat(entregador.getId()).isEqualTo(idPerfis);
         assertThat(entregador.getCriadoEm()).isEqualTo(criadoEm);
         assertThat(entregador.getStatusEntregador()).isEqualTo(StatusEntregador.INATIVO);
     }

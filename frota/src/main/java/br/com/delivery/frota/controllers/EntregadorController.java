@@ -14,10 +14,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,10 +40,17 @@ public class EntregadorController {
     private final EntregadorService entregadorService;
 
     @PostMapping
-    @Operation(summary = "Cadastra entregador")
-    @ApiResponse(responseCode = "201", description = "Entregador cadastrado")
-    public ResponseEntity<EntregadorResponse> cadastrarEntregador(@RequestBody EntregadorRequestDto entregadorRequestDto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(entregadorService.cadastrarEntregador(entregadorRequestDto));
+    @Operation(summary = "Registra entregador na Frota",
+        description = "Chamado pelo Perfis ao criar o entregador, enviando o mesmo id do Perfis no campo 'id'. "
+            + "O entregador nasce 'disponivel'. nome, telefone e veiculo sao obrigatorios; placa e cpf sao opcionais.")
+    @ApiResponse(responseCode = "201", description = "Entregador registrado (header Location aponta para ele)")
+    @ApiResponse(responseCode = "400", description = "Campo obrigatorio ausente, id que nao e UUID ou JSON invalido",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Id, telefone ou cpf ja registrados",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    public ResponseEntity<EntregadorResponse> cadastrarEntregador(@Valid @RequestBody EntregadorRequestDto entregadorRequestDto) {
+        EntregadorResponse criado = entregadorService.cadastrarEntregador(entregadorRequestDto);
+        return ResponseEntity.created(URI.create("/api/v1/entregadores/" + criado.id())).body(criado);
     }
 
     @GetMapping

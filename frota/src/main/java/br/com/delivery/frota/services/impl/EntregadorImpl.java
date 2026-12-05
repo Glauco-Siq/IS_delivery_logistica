@@ -25,24 +25,43 @@ public class EntregadorImpl implements EntregadorService {
     private final EntregadorRepository entregadorRepository;
     private final EntregadorMapper entregadorMapper;
 
+    /**
+     * Registra o entregador criado pelo Perfis (RF-FRO-01 / RF-FRO-07).
+     * Usa o id enviado pelo Perfis, para o entregador ter o mesmo id em todo o sistema.
+     */
     @Override
-    public EntregadorResponse cadastrarEntregador(EntregadorRequestDto entregadorRequestDto) {
-        if (entregadorRepository.existsByCpf(entregadorRequestDto.getCpf())){
-            throw new IllegalArgumentException("Não é permitida a criação de outro entregador com o mesmo cpf.");
+    @Transactional
+    public EntregadorResponse cadastrarEntregador(EntregadorRequestDto dados) {
+        String telefone = dados.telefone().trim();
+        String cpf = textoOuNulo(dados.cpf());
+
+        if (dados.id() != null && entregadorRepository.existsById(dados.id())) {
+            throw new ConflitoEstadoException("Ja existe um entregador registrado com este id.");
         }
-        if (entregadorRepository.existsByTelefone(entregadorRequestDto.getTelefone())){
-            throw new IllegalArgumentException("Não é permitida a criação de outro entregador com o mesmo telefone.");
+        if (entregadorRepository.existsByTelefone(telefone)) {
+            throw new ConflitoEstadoException("Ja existe um entregador cadastrado com o telefone informado.");
+        }
+        if (cpf != null && entregadorRepository.existsByCpf(cpf)) {
+            throw new ConflitoEstadoException("Ja existe um entregador cadastrado com o cpf informado.");
         }
 
         Entregador entregador = new Entregador();
-        entregador.setCpf(entregadorRequestDto.getCpf());
-        entregador.setNome(entregadorRequestDto.getNome());
-        entregador.setTelefone(entregadorRequestDto.getTelefone());
-        entregador.setTipoVeiculo(entregadorRequestDto.getTipoVeiculo());
-        entregador.setPlaca(entregadorRequestDto.getPlaca());
+        entregador.setId(dados.id() != null ? dados.id() : UUID.randomUUID());
+        entregador.setCpf(cpf);
+        entregador.setNome(dados.nome().trim());
+        entregador.setTelefone(telefone);
+        entregador.setTipoVeiculo(dados.veiculo().trim());
+        entregador.setPlaca(textoOuNulo(dados.placa()));
         entregador.setStatusEntregador(StatusEntregador.DISPONIVEL);
-        entregadorRepository.save(entregador);
-        return entregadorMapper.entityToResponseDto(entregador);
+
+        Entregador salvo = entregadorRepository.save(entregador);
+        log.info("Frota: entregador {} registrado como '{}'{}", salvo.getId(), StatusEntregador.DISPONIVEL.getValor(),
+            dados.id() != null ? " (id informado pelo Perfis)" : " (id gerado pela Frota)");
+        return entregadorMapper.entityToResponseDto(salvo);
+    }
+
+    private static String textoOuNulo(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
     @Override
@@ -82,7 +101,7 @@ public class EntregadorImpl implements EntregadorService {
         entregador.setNome(dados.nome().trim());
         entregador.setTelefone(telefone);
         entregador.setTipoVeiculo(dados.veiculo().trim());
-        entregador.setPlaca(dados.placa() == null || dados.placa().isBlank() ? null : dados.placa().trim());
+        entregador.setPlaca(textoOuNulo(dados.placa()));
 
         Entregador entregadorAtualizado = entregadorRepository.save(entregador);
         log.info("Frota: dados do entregador {} atualizados", idEntregador);

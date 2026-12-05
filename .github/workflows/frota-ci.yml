@@ -112,11 +112,11 @@ jobs:
           set -e
           curl -sf http://localhost:8010/saude
           echo
-          # Semente direto no banco: o cadastro de entregadores é de outra equipe
+          # Registro como o Perfis faz: mesmo id do Perfis no corpo
           ID=00000000-0000-0000-0000-000000000001
-          docker compose exec -T frota-db psql -U frota -d frota -c \
-            "insert into entregador (id, nome, telefone, tipo_veiculo, status_entregador, criado_em, versao)
-             values ('$ID', 'Fumaca', '81900000000', 'moto', 'DISPONIVEL', now(), 0)"
+          curl -sf -H 'Content-Type: application/json' \
+            -d "{\"id\":\"$ID\",\"nome\":\"Fumaca\",\"telefone\":\"81900000000\",\"veiculo\":\"moto\"}" \
+            http://localhost:8010/api/v1/entregadores | jq -e --arg id "$ID" '.id == $id and .status == "disponivel"'
           # Mesmas chamadas do FrotaClient do Despacho
           curl -sf "http://localhost:8010/api/v1/entregadores?status=DISPONIVEL" | jq -e 'length == 1'
           curl -sf -X PATCH -H 'Content-Type: application/json' -d '"OCUPADO"' \

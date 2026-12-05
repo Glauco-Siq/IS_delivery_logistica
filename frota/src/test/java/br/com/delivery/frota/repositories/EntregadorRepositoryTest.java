@@ -43,6 +43,19 @@ class EntregadorRepositoryTest {
     }
 
     @Test
+    void gravaComOIdInformadoOuGeraUm() {
+        java.util.UUID idPerfis = java.util.UUID.randomUUID();
+        Entregador comId = novo("81900000001", StatusEntregador.DISPONIVEL);
+        comId.setId(idPerfis);
+
+        repository.saveAndFlush(comId);
+        Entregador semId = repository.saveAndFlush(novo("81900000002", StatusEntregador.DISPONIVEL));
+
+        assertThat(repository.existsById(idPerfis)).isTrue();
+        assertThat(semId.getId()).isNotNull();
+    }
+
+    @Test
     void filtraPorStatus() {
         repository.save(novo("81900000001", StatusEntregador.DISPONIVEL));
         repository.save(novo("81900000002", StatusEntregador.OCUPADO));

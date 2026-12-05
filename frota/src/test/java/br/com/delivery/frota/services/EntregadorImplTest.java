@@ -27,7 +27,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class EntregadorImplTest {
@@ -63,34 +62,56 @@ class EntregadorImplTest {
     @Nested
     class Cadastro {
 
-        private EntregadorRequestDto request() {
-            EntregadorRequestDto dto = new EntregadorRequestDto();
-            ReflectionTestUtils.setField(dto, "cpf", "12345678900");
-            ReflectionTestUtils.setField(dto, "nome", "Carlos");
-            ReflectionTestUtils.setField(dto, "telefone", "81999990000");
-            ReflectionTestUtils.setField(dto, "tipoVeiculo", "moto");
-            ReflectionTestUtils.setField(dto, "placa", "ABC1D23");
-            return dto;
+        private final UUID idPerfis = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+
+        private EntregadorRequestDto request(UUID idInformado, String cpf, String placa) {
+            return new EntregadorRequestDto(idInformado, " Carlos ", " 81999990000 ", " moto ", placa, cpf);
         }
 
         @Test
-        void cadastraComoDisponivel() {
-            EntregadorResponse response = service.cadastrarEntregador(request());
+        void usaOIdEnviadoPeloPerfisENasceDisponivel() {
+            salvarDevolveOProprio();
+
+            EntregadorResponse response = service.cadastrarEntregador(request(idPerfis, "12345678900", "ABC1D23"));
+
+            assertThat(response.id()).isEqualTo(idPerfis);
+            assertThat(response.status()).isEqualTo(StatusEntregador.DISPONIVEL);
+            assertThat(response.nome()).isEqualTo("Carlos");
+            assertThat(response.telefone()).isEqualTo("81999990000");
+            assertThat(response.veiculo()).isEqualTo("moto");
+            assertThat(response.placa()).isEqualTo("ABC1D23");
+        }
+
+        @Test
+        void geraIdQuandoNaoInformado() {
+            salvarDevolveOProprio();
+
+            EntregadorResponse response = service.cadastrarEntregador(request(null, null, null));
+
+            assertThat(response.id()).isNotNull();
+            verify(repository, never()).existsById(any());
+        }
+
+        @Test
+        void cpfEPlacaSaoOpcionais() {
+            salvarDevolveOProprio();
+
+            service.cadastrarEntregador(request(idPerfis, "  ", ""));
 
             ArgumentCaptor<Entregador> captor = ArgumentCaptor.forClass(Entregador.class);
             verify(repository).save(captor.capture());
-            assertThat(captor.getValue().getCpf()).isEqualTo("12345678900");
-            assertThat(response.status()).isEqualTo(StatusEntregador.DISPONIVEL);
-            assertThat(response.veiculo()).isEqualTo("moto");
+            assertThat(captor.getValue().getCpf()).isNull();
+            assertThat(captor.getValue().getPlaca()).isNull();
+            verify(repository, never()).existsByCpf(any());
         }
 
         @Test
-        void recusaCpfDuplicado() {
-            when(repository.existsByCpf("12345678900")).thenReturn(true);
+        void recusaIdJaRegistrado() {
+            when(repository.existsById(idPerfis)).thenReturn(true);
 
-            assertThatThrownBy(() -> service.cadastrarEntregador(request()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("cpf");
+            assertThatThrownBy(() -> service.cadastrarEntregador(request(idPerfis, null, null)))
+                .isInstanceOf(ConflitoEstadoException.class)
+                .hasMessageContaining("id");
             verify(repository, never()).save(any());
         }
 
@@ -98,9 +119,19 @@ class EntregadorImplTest {
         void recusaTelefoneDuplicado() {
             when(repository.existsByTelefone("81999990000")).thenReturn(true);
 
-            assertThatThrownBy(() -> service.cadastrarEntregador(request()))
-                .isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> service.cadastrarEntregador(request(idPerfis, null, null)))
+                .isInstanceOf(ConflitoEstadoException.class)
                 .hasMessageContaining("telefone");
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        void recusaCpfDuplicado() {
+            when(repository.existsByCpf("12345678900")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.cadastrarEntregador(request(idPerfis, "12345678900", null)))
+                .isInstanceOf(ConflitoEstadoException.class)
+                .hasMessageContaining("cpf");
             verify(repository, never()).save(any());
         }
     }

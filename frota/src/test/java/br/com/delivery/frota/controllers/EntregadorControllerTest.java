@@ -21,6 +21,7 @@ import br.com.delivery.frota.StatusEntregador;
 import br.com.delivery.frota.config.CorrelationIdFilter;
 import br.com.delivery.frota.config.SecurityConfig;
 import br.com.delivery.frota.entities.DTOs.EntregadorAtualizacaoDto;
+import br.com.delivery.frota.entities.DTOs.EntregadorRequestDto;
 import br.com.delivery.frota.entities.DTOs.EntregadorResponse;
 import br.com.delivery.frota.exceptions.ConflitoEstadoException;
 import br.com.delivery.frota.exceptions.RecursoNaoEncontradoException;
@@ -58,14 +59,66 @@ class EntregadorControllerTest {
     }
 
     @Test
-    void cadastroDevolve201() throws Exception {
+    void registroComIdDoPerfisDevolve201ComLocation() throws Exception {
         when(service.cadastrarEntregador(any())).thenReturn(resposta(StatusEntregador.DISPONIVEL));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
-                {"cpf": "12345678900", "nome": "Carlos", "telefone": "81999990000", "veiculo": "moto"}
-                """))
+                {"id": "%s", "nome": "Carlos", "telefone": "81999990000", "veiculo": "moto"}
+                """.formatted(id)))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.id").value(id.toString()));
+            .andExpect(header().string("Location", URL + "/" + id))
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.status").value("disponivel"));
+
+        verify(service).cadastrarEntregador(
+            new EntregadorRequestDto(id, "Carlos", "81999990000", "moto", null, null));
+    }
+
+    @Test
+    void registroAceitaTipoVeiculoComoAlias() throws Exception {
+        when(service.cadastrarEntregador(any())).thenReturn(resposta(StatusEntregador.DISPONIVEL));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"nome": "Carlos", "telefone": "81999990000", "tipoVeiculo": "bicicleta"}
+                """))
+            .andExpect(status().isCreated());
+
+        verify(service).cadastrarEntregador(
+            new EntregadorRequestDto(null, "Carlos", "81999990000", "bicicleta", null, null));
+    }
+
+    @Test
+    void registroSemTelefoneDevolve400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"nome": "Carlos", "veiculo": "moto"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.mensagem").value(containsString("telefone")));
+
+        verify(service, never()).cadastrarEntregador(any());
+    }
+
+    @Test
+    void registroComIdQueNaoEhUuidDevolve400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"id": "42", "nome": "Carlos", "telefone": "81999990000", "veiculo": "moto"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true));
+
+        verify(service, never()).cadastrarEntregador(any());
+    }
+
+    @Test
+    void registroDuplicadoDevolve409() throws Exception {
+        when(service.cadastrarEntregador(any()))
+            .thenThrow(new ConflitoEstadoException("Ja existe um entregador registrado com este id."));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"id": "%s", "nome": "Carlos", "telefone": "81999990000", "veiculo": "moto"}
+                """.formatted(id)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.mensagem").value("Ja existe um entregador registrado com este id."));
     }
 
     @Test

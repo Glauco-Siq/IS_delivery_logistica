@@ -60,17 +60,51 @@ class FrotaIntegracaoTest {
         return repository.findById(id).orElseThrow().getStatusEntregador();
     }
 
+    /** Fluxo combinado com o Perfis: o entregador é registrado na Frota com o mesmo id do Perfis. */
     @Test
-    void cadastroDevolveEntregadorDisponivelComDataIso() throws Exception {
+    void registroComIdDoPerfisUsaOMesmoIdEmTodasAsRotas() throws Exception {
+        UUID idPerfis = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
-                {"cpf": "12345678900", "nome": "Carlos", "telefone": "81999990000",
-                 "veiculo": "moto", "placa": "ABC1D23"}
-                """))
+                {"id": "%s", "nome": "Carlos", "telefone": "81999990000", "veiculo": "moto"}
+                """.formatted(idPerfis)))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(idPerfis.toString()))
             .andExpect(jsonPath("$.status").value("disponivel"))
-            .andExpect(jsonPath("$.veiculo").value("moto"))
+            .andExpect(jsonPath("$.placa").doesNotExist())
             .andExpect(jsonPath("$.criadoEm").value(org.hamcrest.Matchers.matchesPattern(
                 "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z")));
+
+        mockMvc.perform(get(URL + "/{id}", idPerfis)).andExpect(status().isOk());
+        mockMvc.perform(patch(URL + "/{id}/status", idPerfis).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"inativo\"}"))
+            .andExpect(status().isOk());
+        mockMvc.perform(patch(URL + "/{id}/status", idPerfis).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"DISPONIVEL\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("disponivel"));
+
+        // o Perfis reenviando o mesmo registro (ex.: retentativa) recebe 409
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"id": "%s", "nome": "Carlos", "telefone": "81911112222", "veiculo": "moto"}
+                """.formatted(idPerfis)))
+            .andExpect(status().isConflict());
+        assertThat(repository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void registroSemIdGeraUmETelefoneDuplicadoDevolve409() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"nome": "Ana", "telefone": "81988887777", "veiculo": "bicicleta", "cpf": "12345678900"}
+                """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").exists());
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                {"nome": "Outra Ana", "telefone": "81988887777", "veiculo": "moto"}
+                """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.mensagem").value(org.hamcrest.Matchers.containsString("telefone")));
     }
 
     @Test

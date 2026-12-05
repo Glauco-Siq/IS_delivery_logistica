@@ -82,13 +82,16 @@ Todas as rotas abaixo têm o prefixo `/api/v1`.
 ### Frota — `:8010`
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/entregadores` | Cadastra entregador |
+| POST | `/entregadores` | Registra o entregador criado pelo Perfis, com o **mesmo `id` do Perfis** |
 | GET | `/entregadores` | Lista entregadores (filtro opcional `?status=disponivel`) |
 | GET | `/entregadores/{id}` | Detalha entregador |
 | PUT | `/entregadores/{id}` | Atualiza dados (`nome`, `telefone`, `veiculo`; `placa` opcional) |
 | PATCH | `/entregadores/{id}/status` | Altera status: corpo `{"status": "ocupado"}` ou só `"ocupado"` |
 | DELETE | `/entregadores/{id}` | Inativa o entregador (exclusão lógica, mantém o histórico) |
 | GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+Registro (`POST`): corpo `{"id": "<uuid do Perfis>", "nome": "...", "telefone": "...", "veiculo": "moto", "placa": "ABC1D23"}`.
+`placa` e `cpf` são opcionais; sem `id` a Frota gera um. O entregador nasce `disponivel`; id, telefone ou cpf repetidos devolvem 409.
 
 Status do entregador: `disponivel`, `ocupado`, `inativo` (a entrada aceita maiúsculas).
 O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar quem já está
