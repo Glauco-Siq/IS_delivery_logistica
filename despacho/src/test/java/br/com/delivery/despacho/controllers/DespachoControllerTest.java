@@ -1,0 +1,151 @@
+package br.com.delivery.despacho.controllers;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.StatusDespacho;
+import br.com.delivery.despacho.exceptions.BusinessException;
+import br.com.delivery.despacho.services.DespachoService;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(DespachoController.class)
+@AutoConfigureMockMvc(addFilters = false)
+class DespachoControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private DespachoService despachoService;
+
+    @Test
+    void deveRetornar200AoCalcularFrete() throws Exception {
+        when(despachoService.calcularFrete(any())).thenReturn(new FreteResponseDTO(1840, 776));
+
+        String body = """
+            {
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "latitudeDestino": -8.8910,
+              "longitudeDestino": -36.4820
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/fretes/calcular")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.distanciaMetros").value(1840))
+            .andExpect(jsonPath("$.freteCentavos").value(776));
+    }
+
+    @Test
+    void deveRetornar201AoAlocarDespacho() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID pedidoId = UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, pedidoId, entregadorId,
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now()
+        );
+
+        when(despachoService.alocarDespacho(any())).thenReturn(response);
+
+        String body = """
+            {
+              "pedidoId": "%s",
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "latitudeDestino": -8.8910,
+              "longitudeDestino": -36.4820
+            }
+            """.formatted(pedidoId);
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.status").value("alocado"));
+    }
+
+    @Test
+    void deveRetornar200AoConsultarPorPedidoId() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID pedidoId = UUID.randomUUID();
+
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, pedidoId, UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now()
+        );
+
+        when(despachoService.consultarPorPedidoId(pedidoId)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/despachos")
+                .param("pedido_id", pedidoId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pedidoId").value(pedidoId.toString()));
+    }
+
+    @Test
+    void deveRetornar200AoCancelarDespacho() throws Exception {
+        UUID id = UUID.randomUUID();
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, UUID.randomUUID(), UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.CANCELADO,
+            Instant.now(), Instant.now()
+        );
+
+        when(despachoService.cancelarDespacho(id)).thenReturn(response);
+
+        mockMvc.perform(patch("/api/v1/despachos/{id}/cancelar", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("cancelado"));
+    }
+
+    @Test
+    void deveRetornar404QuandoDespachoNaoExiste() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(despachoService.consultarDespacho(id))
+            .thenThrow(new BusinessException("Despacho não encontrado", HttpStatus.NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/despachos/{id}", id))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Despacho não encontrado"));
+    }
+
+    @Test
+    void deveRetornar400QuandoPayloadInvalido() throws Exception {
+        String bodyInvalido = """
+            {
+              "pedidoId": null
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(bodyInvalido))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true));
+    }
+}

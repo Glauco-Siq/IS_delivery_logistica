@@ -125,7 +125,7 @@ public class DespachoServiceImpl implements DespachoService{
         Despacho atualizado = despachoRepository.save(despacho);
 
         // Libera o entregador na Frota
-        frotaClient.atualizarStatus(despacho.getEntregadorId(), "disponivel");
+        frotaClient.atualizarStatus(despacho.getEntregadorId(), "DISPONIVEL");
 
         return DespachoResponseDTO.fromEntity(atualizado);
     }
