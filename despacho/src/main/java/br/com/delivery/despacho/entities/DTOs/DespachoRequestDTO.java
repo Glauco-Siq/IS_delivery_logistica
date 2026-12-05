@@ -5,8 +5,9 @@ import java.util.UUID;
 
 public record DespachoRequestDTO(
     @NotNull UUID pedidoId,
-    @NotNull Double latitudeOrigem,
-    @NotNull Double longitudeOrigem,
+    Double latitudeOrigem,
+    Double longitudeOrigem,
+    String enderecoOrigem,
     @NotNull Double latitudeDestino,
     @NotNull Double longitudeDestino
 ) {}
