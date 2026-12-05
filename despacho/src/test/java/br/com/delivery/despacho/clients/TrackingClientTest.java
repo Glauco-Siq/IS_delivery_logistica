@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
 class TrackingClientTest {
@@ -85,12 +84,24 @@ class TrackingClientTest {
     }
 
     @Test
-    void deveRepassarErroQuandoTrackingEstiverFora() {
+    void naoDeveDerrubarAAlocacaoQuandoTrackingEstiverFora() {
         server.expect(requestTo(URL_RASTREIOS))
             .andRespond(withServerError());
 
-        assertThrows(HttpServerErrorException.class, () ->
+        assertDoesNotThrow(() ->
             trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
         );
+        server.verify();
+    }
+
+    @Test
+    void naoDeveDerrubarAAlocacaoQuandoTrackingNaoTiverARota() {
+        server.expect(requestTo(URL_RASTREIOS))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertDoesNotThrow(() ->
+            trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
+        );
+        server.verify();
     }
 }
