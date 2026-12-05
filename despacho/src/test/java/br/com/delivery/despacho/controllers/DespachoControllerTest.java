@@ -231,4 +231,30 @@ class DespachoControllerTest {
             .andExpect(jsonPath("$.erro").value(true))
             .andExpect(jsonPath("$.mensagem").value("Erro interno no serviço de despacho"));
     }
+
+    @Test
+    void deveRetornar400QuandoJsonEstaMalformado() throws Exception {
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pedidoId\": "))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("JSON inválido ou com valor não aceito"));
+    }
+
+    @Test
+    void deveRetornar400QuandoFaltaOPedidoIdNaConsulta() throws Exception {
+        mockMvc.perform(get("/api/v1/despachos"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Parâmetro obrigatório ausente: pedido_id"));
+    }
+
+    @Test
+    void deveRetornar400QuandoIdDoDespachoNaoEhUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/despachos/{id}", "nao-e-uuid"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Parâmetro inválido: id"));
+    }
 }
