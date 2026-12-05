@@ -40,4 +40,19 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ErroResponse.de("Ocorreu um erro inesperado"));
     }
 
+    @ExceptionHandler(NaoAutenticadoException.class)
+    public ResponseEntity<ErroResponse> naoAutenticado(NaoAutenticadoException erro) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErroResponse.de(erro.getMessage()));
+    }
+
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<ErroResponse> acessoNegado(AcessoNegadoException erro) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ErroResponse.de(erro.getMessage()));
+    }
+
+    @ExceptionHandler(IdentidadeIndisponivelException.class)
+    public ResponseEntity<ErroResponse> identidadeIndisponivel(IdentidadeIndisponivelException erro) {
+        log.warn("Identidade indisponível: {}", erro.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErroResponse.de(erro.getMessage()));
+    }
 }
