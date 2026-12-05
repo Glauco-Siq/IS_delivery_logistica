@@ -110,9 +110,29 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | POST | `/fretes/calcular` | Calcula frete (retorno em centavos) |
-| POST | `/despachos` | Aloca entregador para um pedido aprovado |
+| POST | `/despachos` | Aloca entregador para um pedido aprovado (`pedido_id` em texto; `cliente_id` opcional) |
 | GET | `/despachos/{id}` | Consulta despacho |
+| GET | `/despachos?pedido_id=` | Consulta despacho pelo pedido |
+| GET | `/despachos/rastreio?pedido_id=` | Resumo para o front: entregador, posição, progresso (0 a 1) e tempo estimado |
+| PATCH | `/despachos/{id}/status` | Avança o status: `{"status": "coletado" \| "em_rota" \| "entregue"}` |
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
+
+Ao chegar em `entregue`, o Despacho libera o entregador na Frota e publica `entrega.concluida`
+em Notificações (Equipe 5, `POST /v1/eventos`), que manda o e-mail para o cliente. O evento só
+sai se o despacho tiver `cliente_id`. Variáveis: `NOTIFICACOES_SERVICE_URL` (padrão
+`http://localhost:8014`), `IDENTIDADE_SERVICE_URL` (padrão `http://localhost:8001`, de onde vem
+o token) e `NOTIFICACOES_HABILITADO` (`false` desliga o envio).
+
+### Integração com as outras equipes
+
+| Equipe | Repositório | Como a Logística participa |
+|--------|-------------|----------------------------|
+| 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
+| Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
+
+Para rodar junto com o Financeiro, suba o deles com os mocks e **pare o mock da Logística**, que
+também usa a porta 8010: `docker compose --profile mocks up -d --build` e depois
+`docker compose stop mock-logistica`. Os mocks de Identidade (8001) e Pedidos (8008) continuam no ar.
 
 ---
 
