@@ -24,6 +24,19 @@ services:
       timeout: 3s
       retries: 10
 
+  frota:
+    build: ./frota
+    container_name: frota
+    ports:
+      - "8010:8010"
+    environment:
+      DATASOURCE_URL: "jdbc:postgresql://frota-db:5432/frota"
+      DATASOURCE_USERNAME: frota
+      DATASOURCE_PASSWORD: frota
+    depends_on:
+      frota-db:
+        condition: service_healthy
+
   tracking-db:
     image: postgres:16-alpine
     container_name: tracking-db

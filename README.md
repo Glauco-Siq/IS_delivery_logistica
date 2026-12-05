@@ -21,7 +21,7 @@ Este repositório concentra **3 microsserviços independentes**, cada um com seu
 
 | Serviço | Porta | Responsabilidade |
 |---------|-------|------------------|
-| **Frota** | 8010 | Cadastro e gestão de entregadores, status de disponibilidade (ativo/inativo/em entrega) |
+| **Frota** | 8010 | Cadastro e gestão de entregadores, status de disponibilidade (disponivel/ocupado/inativo) |
 | **Tracking** | 8011 | Rastreamento da entrega, registro e consulta de coordenadas, histórico de posições |
 | **Despacho** | 8012 | Cálculo de frete e alocação do entregador ao pedido aprovado |
 
@@ -82,11 +82,20 @@ Todas as rotas abaixo têm o prefixo `/api/v1`.
 ### Frota — `:8010`
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/entregadores` | Cadastra entregador |
-| GET | `/entregadores` | Lista entregadores (filtro `?status=disponivel`) |
+| POST | `/entregadores` | Registra o entregador criado pelo Perfis, com o **mesmo `id` do Perfis** |
+| GET | `/entregadores` | Lista entregadores (filtro opcional `?status=disponivel`) |
 | GET | `/entregadores/{id}` | Detalha entregador |
-| PATCH | `/entregadores/{id}/status` | Altera disponibilidade |
-| DELETE | `/entregadores/{id}` | Remove/inativa entregador |
+| PUT | `/entregadores/{id}` | Atualiza dados (`nome`, `telefone`, `veiculo`; `placa` opcional) |
+| PATCH | `/entregadores/{id}/status` | Altera status: corpo `{"status": "ocupado"}` ou só `"ocupado"` |
+| DELETE | `/entregadores/{id}` | Inativa o entregador (exclusão lógica, mantém o histórico) |
+| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+Registro (`POST`): corpo `{"id": "<uuid do Perfis>", "nome": "...", "telefone": "...", "veiculo": "moto", "placa": "ABC1D23"}`.
+`placa` e `cpf` são opcionais; sem `id` a Frota gera um. O entregador nasce `disponivel`; id, telefone ou cpf repetidos devolvem 409.
+
+Status do entregador: `disponivel`, `ocupado`, `inativo` (a entrada aceita maiúsculas).
+O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar quem já está
+`ocupado` (o Despacho tenta o próximo), ocupar um `inativo` ou inativar quem está em entrega.
 
 ### Tracking — `:8011`
 | Método | Rota | Descrição |
@@ -119,7 +128,7 @@ docker network create delivery-net
 docker compose up --build
 ```
 
-Health check: `GET http://localhost:8010/actuator/health` (e 8011, 8012).
+Health check: `GET http://localhost:8010/saude` (Frota) ou `GET http://localhost:8010/actuator/health` (e 8011, 8012).
 
 ### Rodando um serviço fora do Docker
 
