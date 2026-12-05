@@ -28,9 +28,9 @@ public class TrackingClient {
             .header("X-Correlation-Id", correlationId)
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "despacho_id", despachoId,
-                "pedido_id", pedidoId,
-                "entregador_id", entregadorId
+                "despachoId", despachoId,
+                "pedidoId", pedidoId,
+                "entregadorId", entregadorId
             ))
             .retrieve()
             .toBodilessEntity();
