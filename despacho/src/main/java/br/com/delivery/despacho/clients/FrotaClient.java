@@ -48,7 +48,7 @@ public class FrotaClient {
                 .uri("/api/v1/entregadores/{id}/status", entregadorId)
                 .header("X-Correlation-Id", correlationId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("status", novoStatus))
+                .body("\"" + novoStatus + "\"")
                 .retrieve()
                 .toBodilessEntity();
             return true;
