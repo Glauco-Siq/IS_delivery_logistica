@@ -31,7 +31,7 @@ public class TrackingClient {
      * deste aviso. Se ele estiver fora do ar (ou ainda não tiver a rota), a alocação continua,
      * em vez de falhar com 500 e deixar o entregador preso como ocupado na Frota.
      */
-    public void criarRastreio(UUID despachoId, UUID pedidoId, UUID entregadorId) {
+    public void criarRastreio(UUID despachoId, String pedidoId, UUID entregadorId) {
         String cid = MDC.get("correlationId");
         String correlationId = cid != null ? cid : UUID.randomUUID().toString();
 

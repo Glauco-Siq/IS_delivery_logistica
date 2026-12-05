@@ -16,7 +16,7 @@ public interface DespachoService {
 
     DespachoResponseDTO consultarDespacho(UUID id);
 
-    DespachoResponseDTO consultarPorPedidoId(UUID pedidoId);
+    DespachoResponseDTO consultarPorPedidoId(String pedidoId);
 
     DespachoResponseDTO cancelarDespacho(UUID id);
 }

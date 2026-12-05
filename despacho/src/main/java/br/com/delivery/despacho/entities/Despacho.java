@@ -29,8 +29,12 @@ public class Despacho {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "pedido_id", nullable = false, unique = true)
-    private UUID pedidoId;
+    @Column(name = "pedido_id", nullable = false, unique = true, length = 128)
+    private String pedidoId;
+
+    /** Dono do pedido: vai no evento entrega.concluida para Notificações (Eq. 5). */
+    @Column(name = "cliente_id", length = 128)
+    private String clienteId;
 
     @Column(name = "entregador_id", nullable = false)
     private UUID entregadorId;

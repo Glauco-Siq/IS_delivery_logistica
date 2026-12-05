@@ -35,7 +35,7 @@ public class DespachoController {
     }
 
     @GetMapping("/despachos")
-    public ResponseEntity<DespachoResponseDTO> consultarDespachoPorPedido(@RequestParam("pedido_id") UUID pedidoId) {
+    public ResponseEntity<DespachoResponseDTO> consultarDespachoPorPedido(@RequestParam("pedido_id") String pedidoId) {
         return ResponseEntity.ok(despachoService.consultarPorPedidoId(pedidoId));
     }
 

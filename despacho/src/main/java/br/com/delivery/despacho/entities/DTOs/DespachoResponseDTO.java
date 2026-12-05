@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public record DespachoResponseDTO(
     UUID id,
-    UUID pedidoId,
+    String pedidoId,
     UUID entregadorId,
     Double latitudeOrigem,
     Double longitudeOrigem,
@@ -17,7 +17,8 @@ public record DespachoResponseDTO(
     Integer freteCentavos,
     StatusDespacho status,
     Instant criadoEm,
-    Instant atualizadoEm
+    Instant atualizadoEm,
+    String clienteId
 ) {
     public static DespachoResponseDTO fromEntity(Despacho d) {
         return new DespachoResponseDTO(
@@ -32,7 +33,8 @@ public record DespachoResponseDTO(
             d.getFreteCentavos(),
             d.getStatus(),
             d.getCriadoEm(),
-            d.getAtualizadoEm()
+            d.getAtualizadoEm(),
+            d.getClienteId()
         );
     }
 }

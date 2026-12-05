@@ -61,12 +61,12 @@ class DespachoServiceImplTest {
 
     @Test
     void deveAlocarDespachoComSucesso() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         UUID entregadorId = UUID.randomUUID();
         UUID despachoId = UUID.randomUUID();
 
         DespachoRequestDTO req = new DespachoRequestDTO(
-            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820
+            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1"
         );
 
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
@@ -90,7 +90,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveGarantirIdempotenciaQuandoPedidoJaFoiAlocado() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         Despacho existente = new Despacho();
         existente.setId(UUID.randomUUID());
         existente.setPedidoId(pedidoId);
@@ -99,7 +99,7 @@ class DespachoServiceImplTest {
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.of(existente));
 
         DespachoRequestDTO req = new DespachoRequestDTO(
-            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820
+            pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1"
         );
 
         DespachoResponseDTO res = service.alocarDespacho(req);
@@ -111,7 +111,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveTentarProximoEntregadorEmCasoDeConcorrenciaNaFrota() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         UUID primeiroId = UUID.randomUUID();
         UUID segundoId = UUID.randomUUID();
 
@@ -125,7 +125,7 @@ class DespachoServiceImplTest {
         when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
 
         DespachoResponseDTO res = service.alocarDespacho(
-            new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820)
+            new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1")
         );
 
         assertEquals(segundoId, res.entregadorId());
@@ -133,12 +133,12 @@ class DespachoServiceImplTest {
 
     @Test
     void deveLancar422QuandoNaoHouverEntregadorDisponivel() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
         when(frotaClient.listarDisponiveis()).thenReturn(List.of());
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
-            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820))
+            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1"))
         );
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
@@ -191,7 +191,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveSalvarODespachoComDistanciaFreteECoordenadas() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         UUID entregadorId = UUID.randomUUID();
 
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
@@ -201,12 +201,13 @@ class DespachoServiceImplTest {
         when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
         when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820));
+        service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1"));
 
         ArgumentCaptor<Despacho> salvo = ArgumentCaptor.forClass(Despacho.class);
         verify(despachoRepository).save(salvo.capture());
         Despacho d = salvo.getValue();
         assertEquals(pedidoId, d.getPedidoId());
+        assertEquals("cliente-1", d.getClienteId());
         assertEquals(entregadorId, d.getEntregadorId());
         assertEquals(-8.8829, d.getLatitudeOrigem());
         assertEquals(-36.4966, d.getLongitudeOrigem());
@@ -219,7 +220,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveLancar422QuandoTodosOsEntregadoresForamPegosPorOutroDespacho() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
         when(frotaClient.listarDisponiveis()).thenReturn(List.of(
             new EntregadorFrotaDTO(UUID.randomUUID(), "Entregador 1", "DISPONIVEL"),
@@ -228,7 +229,7 @@ class DespachoServiceImplTest {
         when(frotaClient.atualizarStatus(any(UUID.class), eq("OCUPADO"))).thenReturn(false);
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
-            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820))
+            service.alocarDespacho(new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, -8.8910, -36.4820, "cliente-1"))
         );
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
@@ -266,7 +267,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveConsultarDespachoPeloPedido() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         Despacho despacho = new Despacho();
         despacho.setId(UUID.randomUUID());
         despacho.setPedidoId(pedidoId);
@@ -279,7 +280,7 @@ class DespachoServiceImplTest {
 
     @Test
     void deveLancar404QuandoPedidoNaoTemDespacho() {
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
 
         BusinessException ex = assertThrows(BusinessException.class, () ->

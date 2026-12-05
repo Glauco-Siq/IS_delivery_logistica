@@ -2,6 +2,8 @@ package br.com.delivery.despacho.controllers;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -56,14 +58,14 @@ class DespachoControllerTest {
     @Test
     void deveRetornar201AoAlocarDespacho() throws Exception {
         UUID id = UUID.randomUUID();
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
         UUID entregadorId = UUID.randomUUID();
 
         DespachoResponseDTO response = new DespachoResponseDTO(
             id, pedidoId, entregadorId,
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.ALOCADO,
-            Instant.now(), Instant.now()
+            Instant.now(), Instant.now(), "cliente-1"
         );
 
         when(despachoService.alocarDespacho(any())).thenReturn(response);
@@ -89,13 +91,13 @@ class DespachoControllerTest {
     @Test
     void deveRetornar200AoConsultarPorPedidoId() throws Exception {
         UUID id = UUID.randomUUID();
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-" + UUID.randomUUID();
 
         DespachoResponseDTO response = new DespachoResponseDTO(
             id, pedidoId, UUID.randomUUID(),
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.ALOCADO,
-            Instant.now(), Instant.now()
+            Instant.now(), Instant.now(), "cliente-1"
         );
 
         when(despachoService.consultarPorPedidoId(pedidoId)).thenReturn(response);
@@ -113,7 +115,7 @@ class DespachoControllerTest {
             id, UUID.randomUUID(), UUID.randomUUID(),
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.CANCELADO,
-            Instant.now(), Instant.now()
+            Instant.now(), Instant.now(), "cliente-1"
         );
 
         when(despachoService.cancelarDespacho(id)).thenReturn(response);
@@ -157,7 +159,7 @@ class DespachoControllerTest {
             id, UUID.randomUUID(), UUID.randomUUID(),
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.ALOCADO,
-            Instant.now(), Instant.now()
+            Instant.now(), Instant.now(), "cliente-1"
         );
 
         when(despachoService.consultarDespacho(id)).thenReturn(response);
@@ -256,5 +258,37 @@ class DespachoControllerTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.erro").value(true))
             .andExpect(jsonPath("$.mensagem").value("Parâmetro inválido: id"));
+    }
+
+    @Test
+    void deveAceitarIdsDePedidoEmTextoECamposEmSnakeCase() throws Exception {
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            UUID.randomUUID(), "ped-lmn8x2", UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now(), "cliente-1"
+        );
+        when(despachoService.alocarDespacho(any())).thenReturn(response);
+
+        String body = """
+            {
+              "pedido_id": "ped-lmn8x2",
+              "cliente_id": "cliente-1",
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "latitudeDestino": -8.8910,
+              "longitudeDestino": -36.4820
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.pedidoId").value("ped-lmn8x2"))
+            .andExpect(jsonPath("$.clienteId").value("cliente-1"));
+
+        verify(despachoService).alocarDespacho(argThat(dto ->
+            "ped-lmn8x2".equals(dto.pedidoId()) && "cliente-1".equals(dto.clienteId())));
     }
 }

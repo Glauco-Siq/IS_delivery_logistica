@@ -39,14 +39,14 @@ class TrackingClientTest {
     @Test
     void deveCriarRastreioEnviandoOsIdsEmSnakeCase() {
         UUID despachoId = UUID.randomUUID();
-        UUID pedidoId = UUID.randomUUID();
+        String pedidoId = "ped-123";
         UUID entregadorId = UUID.randomUUID();
 
         server.expect(requestTo(URL_RASTREIOS))
             .andExpect(method(HttpMethod.POST))
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.despacho_id").value(despachoId.toString()))
-            .andExpect(jsonPath("$.pedido_id").value(pedidoId.toString()))
+            .andExpect(jsonPath("$.pedido_id").value(pedidoId))
             .andExpect(jsonPath("$.entregador_id").value(entregadorId.toString()))
             .andRespond(withStatus(HttpStatus.CREATED));
 
@@ -63,7 +63,7 @@ class TrackingClientTest {
             .andExpect(header("X-Correlation-Id", "cid-teste-123"))
             .andRespond(withStatus(HttpStatus.CREATED));
 
-        trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID());
 
         server.verify();
     }
@@ -78,7 +78,7 @@ class TrackingClientTest {
             })
             .andRespond(withStatus(HttpStatus.CREATED));
 
-        trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID());
 
         server.verify();
     }
@@ -89,7 +89,7 @@ class TrackingClientTest {
             .andRespond(withServerError());
 
         assertDoesNotThrow(() ->
-            trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
+            trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID())
         );
         server.verify();
     }
@@ -100,7 +100,7 @@ class TrackingClientTest {
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertDoesNotThrow(() ->
-            trackingClient.criarRastreio(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
+            trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID())
         );
         server.verify();
     }

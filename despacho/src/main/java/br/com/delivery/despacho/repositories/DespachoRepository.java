@@ -10,5 +10,5 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface DespachoRepository extends JpaRepository<Despacho, UUID> {
 
-    Optional<Despacho> findByPedidoId(UUID pedidoId);
+    Optional<Despacho> findByPedidoId(String pedidoId);
 }

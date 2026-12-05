@@ -75,6 +75,7 @@ public class DespachoServiceImpl implements DespachoService{
         }
         Despacho despacho = new Despacho();
         despacho.setPedidoId(dto.pedidoId());
+        despacho.setClienteId(dto.clienteId());
         despacho.setEntregadorId(entregadorAlocadoId);
         despacho.setLatitudeOrigem(dto.latitudeOrigem());
         despacho.setLongitudeOrigem(dto.longitudeOrigem());
@@ -99,7 +100,7 @@ public class DespachoServiceImpl implements DespachoService{
     }
 
     @Override
-    public DespachoResponseDTO consultarPorPedidoId(UUID pedidoId) {
+    public DespachoResponseDTO consultarPorPedidoId(String pedidoId) {
         Despacho despacho = despachoRepository.findByPedidoId(pedidoId)
             .orElseThrow(() -> new BusinessException(
                 "Despacho não encontrado para o pedido informado",
