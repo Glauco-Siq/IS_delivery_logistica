@@ -1,5 +1,6 @@
 package br.com.delivery.despacho.controllers;
 
+import br.com.delivery.despacho.entities.DTOs.AtualizacaoStatusDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
@@ -37,6 +38,12 @@ public class DespachoController {
     @GetMapping("/despachos")
     public ResponseEntity<DespachoResponseDTO> consultarDespachoPorPedido(@RequestParam("pedido_id") String pedidoId) {
         return ResponseEntity.ok(despachoService.consultarPorPedidoId(pedidoId));
+    }
+
+    @PatchMapping("/despachos/{id}/status")
+    public ResponseEntity<DespachoResponseDTO> atualizarStatus(@PathVariable UUID id,
+                                                               @Valid @RequestBody AtualizacaoStatusDTO dto) {
+        return ResponseEntity.ok(despachoService.atualizarStatus(id, dto.status()));
     }
 
     @PatchMapping("/despachos/{id}/cancelar")

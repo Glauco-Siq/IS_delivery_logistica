@@ -39,4 +39,17 @@ class DespachoTest {
         assertEquals("entregue", StatusDespacho.ENTREGUE.getValor());
         assertEquals("cancelado", StatusDespacho.CANCELADO.getValor());
     }
+
+    @Test
+    void statusAceitaValorDoContratoOuNomeDoEnum() {
+        assertEquals(StatusDespacho.EM_ROTA, StatusDespacho.deValor("em_rota"));
+        assertEquals(StatusDespacho.EM_ROTA, StatusDespacho.deValor(" EM_ROTA "));
+        assertEquals(StatusDespacho.ENTREGUE, StatusDespacho.deValor("Entregue"));
+        assertNull(StatusDespacho.deValor(null));
+    }
+
+    @Test
+    void statusDesconhecidoLancaErro() {
+        assertThrows(IllegalArgumentException.class, () -> StatusDespacho.deValor("voando"));
+    }
 }

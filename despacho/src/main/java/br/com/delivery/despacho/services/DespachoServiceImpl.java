@@ -2,6 +2,7 @@ package br.com.delivery.despacho.services;
 
 import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
+import br.com.delivery.despacho.clients.NotificacoesClient;
 import br.com.delivery.despacho.clients.TrackingClient;
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
@@ -12,6 +13,8 @@ import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.exceptions.BusinessException;
 import br.com.delivery.despacho.repositories.DespachoRepository;
 import br.com.delivery.despacho.services.utils.Haversine;
+import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +29,11 @@ public class DespachoServiceImpl implements DespachoService{
     private final DespachoRepository despachoRepository;
     private final FrotaClient frotaClient;
     private final TrackingClient trackingClient;
+    private final NotificacoesClient notificacoesClient;
+
+    /** Status que podem ser definidos pelo PATCH de status; cancelar tem rota própria. */
+    private static final EnumSet<StatusDespacho> STATUS_DE_ANDAMENTO =
+        EnumSet.of(StatusDespacho.COLETADO, StatusDespacho.EM_ROTA, StatusDespacho.ENTREGUE);
 
     @Value("${frete.base-centavos}")
     private int freteBaseCentavos;
@@ -127,6 +135,52 @@ public class DespachoServiceImpl implements DespachoService{
 
         // Libera o entregador na Frota
         frotaClient.atualizarStatus(despacho.getEntregadorId(), "DISPONIVEL");
+
+        return DespachoResponseDTO.fromEntity(atualizado);
+    }
+
+    @Override
+    @Transactional
+    public DespachoResponseDTO atualizarStatus(UUID id, StatusDespacho novoStatus) {
+        if (!STATUS_DE_ANDAMENTO.contains(novoStatus)) {
+            throw new BusinessException(
+                "Status permitidos: coletado, em_rota, entregue. Para cancelar, use PATCH /despachos/{id}/cancelar",
+                HttpStatus.UNPROCESSABLE_ENTITY
+            );
+        }
+
+        Despacho despacho = despachoRepository.findById(id)
+            .orElseThrow(() -> new BusinessException("Despacho não encontrado", HttpStatus.NOT_FOUND));
+        StatusDespacho atual = despacho.getStatus();
+
+        // Repetir o mesmo status não faz nada (seguro para reenvio depois de timeout)
+        if (atual == novoStatus) {
+            return DespachoResponseDTO.fromEntity(despacho);
+        }
+        if (atual == StatusDespacho.ENTREGUE || atual == StatusDespacho.CANCELADO) {
+            throw new BusinessException(
+                "Despacho já concluído ou cancelado não pode mudar de status",
+                HttpStatus.CONFLICT
+            );
+        }
+        // O status só anda para frente: alocado -> coletado -> em_rota -> entregue
+        if (novoStatus.ordinal() < atual.ordinal()) {
+            throw new BusinessException(
+                "Transição inválida: " + atual.getValor() + " -> " + novoStatus.getValor(),
+                HttpStatus.CONFLICT
+            );
+        }
+
+        despacho.setStatus(novoStatus);
+        Despacho atualizado = despachoRepository.save(despacho);
+
+        if (novoStatus == StatusDespacho.ENTREGUE) {
+            // RF-DES-09: entregador volta a ficar disponível na Frota
+            frotaClient.atualizarStatus(despacho.getEntregadorId(), "DISPONIVEL");
+            // Integração com a Equipe 5: e-mail de entrega concluída para o cliente
+            notificacoesClient.publicarEntregaConcluida(
+                despacho.getPedidoId(), despacho.getClienteId(), despacho.getEntregadorId(), Instant.now());
+        }
 
         return DespachoResponseDTO.fromEntity(atualizado);
     }

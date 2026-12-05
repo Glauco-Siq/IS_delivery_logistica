@@ -291,4 +291,40 @@ class DespachoControllerTest {
         verify(despachoService).alocarDespacho(argThat(dto ->
             "ped-lmn8x2".equals(dto.pedidoId()) && "cliente-1".equals(dto.clienteId())));
     }
+
+    @Test
+    void deveRetornar200AoAtualizarStatus() throws Exception {
+        UUID id = UUID.randomUUID();
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, "ped-1", UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.EM_ROTA,
+            Instant.now(), Instant.now(), "cliente-1"
+        );
+        when(despachoService.atualizarStatus(id, StatusDespacho.EM_ROTA)).thenReturn(response);
+
+        mockMvc.perform(patch("/api/v1/despachos/{id}/status", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"em_rota\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("em_rota"));
+    }
+
+    @Test
+    void deveRetornar400ParaStatusDesconhecido() throws Exception {
+        mockMvc.perform(patch("/api/v1/despachos/{id}/status", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"voando\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.erro").value(true));
+    }
+
+    @Test
+    void deveRetornar400QuandoStatusNaoEhInformado() throws Exception {
+        mockMvc.perform(patch("/api/v1/despachos/{id}/status", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.mensagem").value(startsWith("status: ")));
+    }
 }

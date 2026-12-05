@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.ResourceAccessException;
 
 class GlobalExceptionHandlerTest {
 
@@ -32,5 +33,16 @@ class GlobalExceptionHandlerTest {
         assertNotNull(resposta.getBody());
         assertTrue(resposta.getBody().erro());
         assertEquals("Erro interno no serviço de despacho", resposta.getBody().mensagem());
+    }
+
+    @Test
+    void servicoDependenteForaDoArRetorna503() {
+        ResponseEntity<ErrorResponseDTO> resposta = handler.handleDependenciaIndisponivel(
+            new ResourceAccessException("Connection refused")
+        );
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, resposta.getStatusCode());
+        assertNotNull(resposta.getBody());
+        assertTrue(resposta.getBody().erro());
     }
 }

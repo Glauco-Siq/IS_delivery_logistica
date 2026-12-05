@@ -1,6 +1,7 @@
 package br.com.delivery.despacho.services;
 
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
+import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
@@ -19,4 +20,7 @@ public interface DespachoService {
     DespachoResponseDTO consultarPorPedidoId(String pedidoId);
 
     DespachoResponseDTO cancelarDespacho(UUID id);
+
+    /** Avança o status (coletado, em_rota, entregue). Ao concluir, libera o entregador e avisa Notificações. */
+    DespachoResponseDTO atualizarStatus(UUID id, StatusDespacho novoStatus);
 }

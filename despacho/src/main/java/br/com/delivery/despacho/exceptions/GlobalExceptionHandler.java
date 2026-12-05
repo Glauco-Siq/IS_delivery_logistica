@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
@@ -57,6 +58,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity
             .status(HttpStatus.BAD_REQUEST)
             .body(new ErrorResponseDTO(true, "Parâmetro inválido: " + ex.getName()));
+    }
+
+    // Frota (ou outro serviço chamado) fora do ar: a operação é desfeita e pode ser repetida
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<ErrorResponseDTO> handleDependenciaIndisponivel(RestClientException ex) {
+        log.warn("Servico dependente indisponivel: {}", ex.getMessage());
+        return ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .body(new ErrorResponseDTO(true, "Um serviço do qual o despacho depende não respondeu. Tente novamente."));
     }
 
     @ExceptionHandler(Exception.class)
