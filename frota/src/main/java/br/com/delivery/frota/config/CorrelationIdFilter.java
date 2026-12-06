@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -15,9 +17,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Propaga o header {@code X-Correlation-Id} (padrão da equipe) e registra no console
  * cada chamada recebida: é a evidência de integração pedida no RNF-06
  * (ex.: o Despacho consultando a Frota aparece aqui com o mesmo correlationId).
+ *
+ * <p>Roda antes do Spring Security, para a validação do token no RBAC e as respostas
+ * 401/403/503 também saírem nos logs com o correlationId.
  */
 @Slf4j
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class CorrelationIdFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Correlation-Id";

@@ -2,14 +2,11 @@ package br.com.delivery.despacho.services;
 
 import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
+import br.com.delivery.despacho.clients.GeocodingClient;
 import br.com.delivery.despacho.clients.NotificacoesClient;
 import br.com.delivery.despacho.clients.TrackingClient;
 import br.com.delivery.despacho.clients.TrackingClient.Posicao;
-import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
-import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
-import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
-import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
-import br.com.delivery.despacho.entities.DTOs.RastreioResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.*;
 import br.com.delivery.despacho.entities.Despacho;
 import br.com.delivery.despacho.entities.StatusDespacho;
 import br.com.delivery.despacho.exceptions.BusinessException;
@@ -32,6 +29,7 @@ public class DespachoServiceImpl implements DespachoService{
     private final FrotaClient frotaClient;
     private final TrackingClient trackingClient;
     private final NotificacoesClient notificacoesClient;
+    private final GeocodingClient geocodingClient;
 
     /** Status que podem ser definidos pelo PATCH de status; cancelar tem rota própria. */
     private static final EnumSet<StatusDespacho> STATUS_DE_ANDAMENTO =
@@ -63,9 +61,10 @@ public class DespachoServiceImpl implements DespachoService{
             return DespachoResponseDTO.fromEntity(existente.get());
         }
 
-        Integer distanciaMetros = Haversine.calcularDistanciaMetros(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.latitudeDestino(), dto.longitudeDestino());
-        int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
+        CoordenadasDTO origem = resolverOrigem(dto);
+        Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), dto.latitudeDestino(), dto.longitudeDestino());
 
+        int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
         List<EntregadorFrotaDTO> disponiveis = frotaClient.listarDisponiveis();
         if (disponiveis.isEmpty()) {
             throw new BusinessException(
@@ -91,8 +90,8 @@ public class DespachoServiceImpl implements DespachoService{
         despacho.setPedidoId(dto.pedidoId());
         despacho.setClienteId(dto.clienteId());
         despacho.setEntregadorId(entregadorAlocadoId);
-        despacho.setLatitudeOrigem(dto.latitudeOrigem());
-        despacho.setLongitudeOrigem(dto.longitudeOrigem());
+        despacho.setLatitudeOrigem(origem.latitude());
+        despacho.setLongitudeOrigem(origem.longitude());
         despacho.setLatitudeDestino(dto.latitudeDestino());
         despacho.setLongitudeDestino(dto.longitudeDestino());
         despacho.setDistanciaMetros(distanciaMetros);
@@ -269,5 +268,17 @@ public class DespachoServiceImpl implements DespachoService{
     private int calcularValorFreteCentavos(Integer distanciaMetros) {
         double distanciaKm = distanciaMetros / 1000.0;
         return (int) Math.round(freteBaseCentavos + (distanciaKm * fretePorKmCentavos));
+    }
+
+    private CoordenadasDTO resolverOrigem(DespachoRequestDTO dto) {
+        if (dto.latitudeOrigem() != null && dto.longitudeOrigem() != null) {
+            return new CoordenadasDTO(dto.latitudeOrigem(), dto.longitudeOrigem());
+        }
+        if (dto.enderecoOrigem() == null || dto.enderecoOrigem().isBlank()) {
+            throw new BusinessException("Informe as coordenadas ou o endereço de origem", HttpStatus.BAD_REQUEST);
+        }
+        return geocodingClient.buscar(dto.enderecoOrigem())
+            .orElseThrow(() -> new BusinessException(
+                "Não foi possível localizar o endereço de origem", HttpStatus.UNPROCESSABLE_ENTITY));
     }
 }

@@ -1,8 +1,9 @@
-# Logística (Equipe 4) — bancos de dados
-# Um Postgres por serviço (Database per Service).
-# Por enquanto só os bancos; os serviços entram aqui quando os Dockerfiles estiverem prontos.
+# Logística (Equipe 4) — Frota, Tracking e Despacho, cada um com o seu Postgres
+# (Database per Service). Um comando sobe os 3 serviços e os 3 bancos.
 #
-# Subir:   docker compose up -d
+# Subir:   docker compose up -d --build
+# Saúde:   curl localhost:8010/saude  (Frota)  ·  :8011/saude (Tracking)  ·  :8012/saude (Despacho)
+# Logs:    docker compose logs -f frota tracking despacho   (chamadas entre os serviços, RNF-06)
 # Parar:   docker compose down
 # Zerar:   docker compose down -v   (apaga os dados)
 
@@ -33,6 +34,12 @@ services:
       DATASOURCE_URL: "jdbc:postgresql://frota-db:5432/frota"
       DATASOURCE_USERNAME: frota
       DATASOURCE_PASSWORD: frota
+      # Identidade (Equipe 1): as URLs de staging ja sao o padrao da Frota.
+      # O segredo M2M vem do arquivo .env na raiz (fora do Git); sem ele a Frota nao
+      # importa entregadores da Identidade.
+      IDENTIDADE_M2M_CLIENT_SECRET: ${IDENTIDADE_M2M_CLIENT_SECRET:-}
+      # false enquanto o Despacho chama a Frota sem token; quem envia token e validado no RBAC
+      FROTA_EXIGIR_TOKEN: ${FROTA_EXIGIR_TOKEN:-false}
     depends_on:
       frota-db:
         condition: service_healthy
@@ -56,14 +63,16 @@ services:
 
   tracking:
     build: ./tracking
+    container_name: tracking
     ports:
       - "8011:8011"
     environment:
-      DATASOURCE_URL : "jdbc:postgresql://tracking-db:5432/tracking"
+      DATASOURCE_URL: "jdbc:postgresql://tracking-db:5432/tracking"
+      DATASOURCE_USERNAME: tracking
+      DATASOURCE_PASSWORD: tracking
     depends_on:
       tracking-db:
         condition: service_healthy
-
 
   despacho-db:
     image: postgres:16-alpine
@@ -81,6 +90,37 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  despacho:
+    build: ./despacho
+    container_name: despacho
+    ports:
+      - "8012:8012"
+    environment:
+      DATASOURCE_URL: "jdbc:postgresql://despacho-db:5432/despacho"
+      DATASOURCE_USERNAME: despacho
+      DATASOURCE_PASSWORD: despacho
+      # Dentro da rede do compose os servicos se acham pelo nome
+      FROTA_SERVICE_URL: http://frota:8010
+      TRACKING_SERVICE_URL: http://tracking:8011
+      # Frete (RN-04): valor base + valor por km, em centavos
+      FRETE_BASE_CENTAVOS: ${FRETE_BASE_CENTAVOS:-500}
+      FRETE_POR_KM_CENTAVOS: ${FRETE_POR_KM_CENTAVOS:-150}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8012/saude > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+    # So o banco precisa estar pronto: com a Frota ou o Tracking fora do ar o Despacho
+    # sobe mesmo assim e responde erro amigavel (RNF-05)
+    depends_on:
+      despacho-db:
+        condition: service_healthy
+      frota:
+        condition: service_started
+      tracking:
+        condition: service_started
 
 volumes:
   frota-data:

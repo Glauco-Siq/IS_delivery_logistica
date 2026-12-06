@@ -1,6 +1,5 @@
 package br.com.delivery.tracking.exception;
 
-import br.com.delivery.tracking.service.LocalizacaoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -9,6 +8,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -39,5 +39,13 @@ public class GlobalExceptionHandler {
         log.error("Erro inesperado no tracking", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ErroResponse.de("Ocorreu um erro inesperado"));
     }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErroResponse> rotaNaoEncontrada(NoResourceFoundException erro) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(ErroResponse.de("Rota não encontrada"));
+    }
+
+    
 
 }

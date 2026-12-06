@@ -8,6 +8,8 @@ import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+
+import br.com.delivery.despacho.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -142,4 +144,15 @@ class FrotaClientTest {
         assertNull(frotaClient.buscarNomeEntregador(id, null));
         server.verify();
     }
+    @Test
+    void deveLancar503QuandoFrotaNaoResponder() {
+        server.expect(requestTo("http://localhost:8010/api/v1/entregadores?status=DISPONIVEL"))
+            .andRespond(request -> { throw new java.io.IOException("Connection refused"); });
+
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> frotaClient.listarDisponiveis());
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
+    }
+
 }

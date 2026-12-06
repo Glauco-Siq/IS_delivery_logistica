@@ -4,6 +4,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
+import br.com.delivery.despacho.exceptions.BusinessException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -11,17 +15,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 @Component
 public class FrotaClient {
 
+    private static final Logger log = LoggerFactory.getLogger(FrotaClient.class);
+
     private final RestClient restClient;
 
     public FrotaClient(@Value("${services.frota.url:http://localhost:8010}") String baseUrl) {
         this.restClient = RestClient.builder()
             .baseUrl(baseUrl)
+            .requestFactory(TimeoutsHttp.fabrica())
+            .requestInterceptor(new LogChamadasHttp("Frota"))
             .build();
     }
 
@@ -29,13 +38,19 @@ public class FrotaClient {
 
     public List<EntregadorFrotaDTO> listarDisponiveis() {
         String correlationId = obterCorrelationId();
-        List<EntregadorFrotaDTO> resposta = restClient.get()
-            .uri("/api/v1/entregadores?status=DISPONIVEL")
-            .header("X-Correlation-Id", correlationId)
-            .retrieve()
-            .body(new ParameterizedTypeReference<>() {});
+        try {
+            List<EntregadorFrotaDTO> resposta = restClient.get()
+                .uri("/api/v1/entregadores?status=DISPONIVEL")
+                .header("X-Correlation-Id", correlationId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
 
-        return resposta != null ? resposta : Collections.emptyList();
+            log.info("Despacho: a Frota tem {} entregador(es) disponivel(is)", resposta != null ? resposta.size() : 0);
+            return resposta != null ? resposta : Collections.emptyList();
+
+        } catch (ResourceAccessException e) {
+            throw new BusinessException("Frota indisponível no momento", HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     /**

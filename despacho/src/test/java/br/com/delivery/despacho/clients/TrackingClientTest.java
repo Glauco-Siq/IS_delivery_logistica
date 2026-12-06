@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,7 +40,8 @@ class TrackingClientTest {
     }
 
     @Test
-    void deveCriarRastreioEnviandoOsIdsEmSnakeCase() {
+    void deveCriarRastreioEnviandoOsIdsEmCamelCase() {
+        // O Tracking (RastreioRequest) le despachoId, pedidoId e entregadorId
         UUID despachoId = UUID.randomUUID();
         String pedidoId = "ped-123";
         UUID entregadorId = UUID.randomUUID();
@@ -47,9 +49,9 @@ class TrackingClientTest {
         server.expect(requestTo(URL_RASTREIOS))
             .andExpect(method(HttpMethod.POST))
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(jsonPath("$.despacho_id").value(despachoId.toString()))
-            .andExpect(jsonPath("$.pedido_id").value(pedidoId))
-            .andExpect(jsonPath("$.entregador_id").value(entregadorId.toString()))
+            .andExpect(jsonPath("$.despachoId").value(despachoId.toString()))
+            .andExpect(jsonPath("$.pedidoId").value(pedidoId))
+            .andExpect(jsonPath("$.entregadorId").value(entregadorId.toString()))
             .andRespond(withStatus(HttpStatus.CREATED));
 
         trackingClient.criarRastreio(despachoId, pedidoId, entregadorId);
@@ -89,6 +91,17 @@ class TrackingClientTest {
     void naoDeveDerrubarAAlocacaoQuandoTrackingEstiverFora() {
         server.expect(requestTo(URL_RASTREIOS))
             .andRespond(withServerError());
+
+        assertDoesNotThrow(() ->
+            trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID())
+        );
+        server.verify();
+    }
+
+    @Test
+    void naoDeveDerrubarAAlocacaoQuandoTrackingNaoResponder() {
+        server.expect(requestTo(URL_RASTREIOS))
+            .andRespond(request -> { throw new IOException("Connection refused"); });
 
         assertDoesNotThrow(() ->
             trackingClient.criarRastreio(UUID.randomUUID(), "ped-1", UUID.randomUUID())
