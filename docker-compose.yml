@@ -33,6 +33,12 @@ services:
       DATASOURCE_URL: "jdbc:postgresql://frota-db:5432/frota"
       DATASOURCE_USERNAME: frota
       DATASOURCE_PASSWORD: frota
+      # Identidade (Equipe 1): as URLs de staging ja sao o padrao da Frota.
+      # O segredo M2M vem do arquivo .env na raiz (fora do Git); sem ele a Frota nao
+      # importa entregadores da Identidade.
+      IDENTIDADE_M2M_CLIENT_SECRET: ${IDENTIDADE_M2M_CLIENT_SECRET:-}
+      # false enquanto o Despacho chama a Frota sem token; quem envia token e validado no RBAC
+      FROTA_EXIGIR_TOKEN: ${FROTA_EXIGIR_TOKEN:-false}
     depends_on:
       frota-db:
         condition: service_healthy

@@ -82,16 +82,39 @@ Todas as rotas abaixo têm o prefixo `/api/v1`.
 ### Frota — `:8010`
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/entregadores` | Registra o entregador criado pelo Perfis, com o **mesmo `id` do Perfis** |
-| GET | `/entregadores` | Lista entregadores (filtro opcional `?status=disponivel`) |
-| GET | `/entregadores/{id}` | Detalha entregador |
-| PUT | `/entregadores/{id}` | Atualiza dados (`nome`, `telefone`, `veiculo`; `placa` opcional) |
-| PATCH | `/entregadores/{id}/status` | Altera status: corpo `{"status": "ocupado"}` ou só `"ocupado"` |
-| DELETE | `/entregadores/{id}` | Inativa o entregador (exclusão lógica, mantém o histórico) |
-| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+| Método | Rota | Quem pode (com token) | Descrição |
+|--------|------|-----------------------|-----------|
+| GET | `/entregadores` | ADMIN, Despacho | Lista entregadores (filtro opcional `?status=disponivel`) |
+| GET | `/entregadores/{id}` | ADMIN, o próprio entregador | Detalha entregador; se o id ainda não está na Frota, importa da Identidade |
+| PATCH | `/entregadores/{id}/status` | ADMIN, Despacho, o próprio entregador | Altera status: corpo `{"status": "disponivel"}` ou só `"disponivel"` |
+| POST | `/entregadores` | ADMIN | Cadastro manual (normalmente desnecessário: ver importação abaixo) |
+| PUT | `/entregadores/{id}` | ADMIN | Atualiza dados (`nome`, `telefone`, `veiculo`; `placa` opcional) |
+| DELETE | `/entregadores/{id}` | ADMIN | Inativa o entregador (exclusão lógica, mantém o histórico) |
+| GET | `/saude` | público | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
 
-Registro (`POST`): corpo `{"id": "<uuid do Perfis>", "nome": "...", "telefone": "...", "veiculo": "moto", "placa": "ABC1D23"}`.
-`placa` e `cpf` são opcionais; sem `id` a Frota gera um. O entregador nasce `disponivel`; id, telefone ou cpf repetidos devolvem 409.
+#### Integração com a Identidade (Equipe 1)
+
+- **Token de usuário:** a Frota valida online o `Authorization: Bearer <token>` em
+  `POST /v1/tokens/validar` do RBAC e usa `conta_id` e `role`. Token recusado → 401;
+  papel sem permissão → 403; RBAC/Auth fora do ar → 503 (falha fechada).
+  - `ENTREGADOR`: só o próprio cadastro (`conta_id` = id do entregador) e só pode se colocar
+    como `disponivel` ou `inativo` (`ocupado` é do Despacho).
+  - `ADMIN`: todas as rotas. `CLIENTE` e `LOJA`: 403.
+- **Dados do entregador (M2M):** o cadastro é da Identidade. Na primeira vez que a Frota vê um
+  id (GET ou PATCH de status), ela pega um token M2M no Auth (cliente `logistica_frota`, escopo
+  `entregadores:ler_integracao`), consulta `GET /v1/integracoes/logistica/entregadores/{id}` no Perfis
+  e guarda só `id`, `nome`, `telefone`, `veiculo`, `placa` e `criadoEm` (data de criação do perfil).
+  O entregador nasce `inativo` e entra na fila do Despacho quando fica `disponivel`.
+  Não existe na Identidade → 404; Perfis/Auth fora do ar → 503.
+- **Status operacional** (`disponivel`/`ocupado`/`inativo`) é só da Frota, separado da situação
+  cadastral da conta na Identidade.
+
+| Variável | Padrão | Uso |
+|----------|--------|-----|
+| `IDENTIDADE_M2M_CLIENT_SECRET` | vazio | Segredo do `logistica_frota`. **Só no `.env` ou no ambiente, nunca no Git.** Vazio = importação desligada |
+| `FROTA_EXIGIR_TOKEN` | `true` (`false` no compose) | `true`: toda rota `/api/**` exige token. `false`: aceita chamadas sem token (o Despacho ainda chama assim), mas quem manda token é validado |
+| `IDENTIDADE_AUTH_URL`, `IDENTIDADE_RBAC_URL`, `IDENTIDADE_PERFIS_URL` | URLs de staging no Render | Endereços da Identidade |
+| `IDENTIDADE_TIMEOUT_CONEXAO`, `IDENTIDADE_TIMEOUT_LEITURA` | `5s`, `40s` | Tempo limite das chamadas (o Render demora para acordar) |
 
 Status do entregador: `disponivel`, `ocupado`, `inativo` (a entrada aceita maiúsculas).
 O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar quem já está
@@ -123,6 +146,9 @@ Pré-requisito: Docker instalado.
 ```bash
 # uma vez por máquina: rede compartilhada com as outras equipes
 docker network create delivery-net
+
+# segredo M2M da Frota (recebido por canal privado) no .env, que fica fora do Git
+cp .env.example .env   # e preencha IDENTIDADE_M2M_CLIENT_SECRET
 
 # sobe os 3 serviços + bancos
 docker compose up --build
