@@ -57,6 +57,76 @@ class DespachoControllerTest {
     }
 
     @Test
+    void freteAceitaEnderecosEmTextoEmSnakeCase() throws Exception {
+        when(despachoService.calcularFrete(any())).thenReturn(new FreteResponseDTO(1840, 776));
+
+        String body = """
+            {
+              "endereco_origem": "Rua da Loja, 100, Garanhuns",
+              "endereco_destino": "Rua do Cliente, 120, Garanhuns"
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/fretes/calcular")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.freteCentavos").value(776));
+
+        verify(despachoService).calcularFrete(argThat(dto ->
+            "Rua da Loja, 100, Garanhuns".equals(dto.enderecoOrigem())
+                && "Rua do Cliente, 120, Garanhuns".equals(dto.enderecoDestino())
+                && dto.latitudeDestino() == null));
+    }
+
+    @Test
+    void despachoAceitaEnderecoDoClienteNoLugarDasCoordenadas() throws Exception {
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            UUID.randomUUID(), "ped-end", UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now(), null
+        );
+        when(despachoService.alocarDespacho(any())).thenReturn(response);
+
+        String body = """
+            {
+              "pedido_id": "ped-end",
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "endereco_destino": "Rua do Cliente, 120, Garanhuns"
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.latitudeDestino").value(-8.8910));
+
+        verify(despachoService).alocarDespacho(argThat(dto ->
+            "Rua do Cliente, 120, Garanhuns".equals(dto.enderecoDestino()) && dto.latitudeDestino() == null));
+    }
+
+    @Test
+    void enderecoMuitoLongoDa400() throws Exception {
+        String body = """
+            {
+              "pedidoId": "ped-longo",
+              "latitudeOrigem": -8.8829,
+              "longitudeOrigem": -36.4966,
+              "enderecoDestino": "%s"
+            }
+            """.formatted("a".repeat(301));
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.mensagem").value(startsWith("enderecoDestino: ")));
+    }
+
+    @Test
     void deveRetornar201AoAlocarDespacho() throws Exception {
         UUID id = UUID.randomUUID();
         String pedidoId = "ped-" + UUID.randomUUID();

@@ -52,7 +52,9 @@ public class DespachoServiceImpl implements DespachoService{
     public record ResultadoAlocacao(DespachoResponseDTO despacho, boolean criadoAgora) {}
     @Override
     public FreteResponseDTO calcularFrete(FreteRequestDTO dto) {
-        Integer distanciaMetros = Haversine.calcularDistanciaMetros(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.latitudeDestino(), dto.longitudeDestino());
+        CoordenadasDTO origem = resolverPonto("origem", dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem());
+        CoordenadasDTO destino = resolverPonto("destino", dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino());
+        Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
         int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
         return new FreteResponseDTO(distanciaMetros, freteCentavos);
     }
@@ -65,8 +67,10 @@ public class DespachoServiceImpl implements DespachoService{
             return DespachoResponseDTO.fromEntity(existente.get());
         }
 
-        CoordenadasDTO origem = resolverOrigem(dto);
-        Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), dto.latitudeDestino(), dto.longitudeDestino());
+        // Endereços resolvidos antes de ocupar um entregador: se não forem achados, ninguém fica preso
+        CoordenadasDTO origem = resolverPonto("origem", dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem());
+        CoordenadasDTO destino = resolverPonto("destino", dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino());
+        Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
 
         int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
         List<EntregadorFrotaDTO> disponiveis = frotaClient.listarDisponiveis();
@@ -96,8 +100,8 @@ public class DespachoServiceImpl implements DespachoService{
         despacho.setEntregadorId(entregadorAlocadoId);
         despacho.setLatitudeOrigem(origem.latitude());
         despacho.setLongitudeOrigem(origem.longitude());
-        despacho.setLatitudeDestino(dto.latitudeDestino());
-        despacho.setLongitudeDestino(dto.longitudeDestino());
+        despacho.setLatitudeDestino(destino.latitude());
+        despacho.setLongitudeDestino(destino.longitude());
         despacho.setDistanciaMetros(distanciaMetros);
         despacho.setFreteCentavos(freteCentavos);
         despacho.setStatus(StatusDespacho.ALOCADO);
@@ -285,15 +289,19 @@ public class DespachoServiceImpl implements DespachoService{
         return (int) Math.round(freteBaseCentavos + (distanciaKm * fretePorKmCentavos));
     }
 
-    private CoordenadasDTO resolverOrigem(DespachoRequestDTO dto) {
-        if (dto.latitudeOrigem() != null && dto.longitudeOrigem() != null) {
-            return new CoordenadasDTO(dto.latitudeOrigem(), dto.longitudeOrigem());
+    /**
+     * Ponto da entrega (origem = loja, destino = cliente): pelas coordenadas, se vierem as duas;
+     * senão pelo endereço em texto, convertido no geocoding.
+     */
+    private CoordenadasDTO resolverPonto(String qual, Double latitude, Double longitude, String endereco) {
+        if (latitude != null && longitude != null) {
+            return new CoordenadasDTO(latitude, longitude);
         }
-        if (dto.enderecoOrigem() == null || dto.enderecoOrigem().isBlank()) {
-            throw new BusinessException("Informe as coordenadas ou o endereço de origem", HttpStatus.BAD_REQUEST);
+        if (endereco == null || endereco.isBlank()) {
+            throw new BusinessException("Informe as coordenadas ou o endereço de " + qual, HttpStatus.BAD_REQUEST);
         }
-        return geocodingClient.buscar(dto.enderecoOrigem())
+        return geocodingClient.buscar(endereco)
             .orElseThrow(() -> new BusinessException(
-                "Não foi possível localizar o endereço de origem", HttpStatus.UNPROCESSABLE_ENTITY));
+                "Não foi possível localizar o endereço de " + qual, HttpStatus.UNPROCESSABLE_ENTITY));
     }
 }
