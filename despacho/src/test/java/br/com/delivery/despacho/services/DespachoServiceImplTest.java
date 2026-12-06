@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 
 import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
+import br.com.delivery.despacho.clients.GeocodingClient;
 import br.com.delivery.despacho.clients.NotificacoesClient;
 import br.com.delivery.despacho.clients.TrackingClient;
+import br.com.delivery.despacho.entities.DTOs.CoordenadasDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
@@ -45,6 +47,9 @@ class DespachoServiceImplTest {
 
     @Mock
     private NotificacoesClient notificacoesClient;
+
+    @Mock
+    private GeocodingClient geocodingClient;
 
     @InjectMocks
     private DespachoServiceImpl service;
@@ -523,5 +528,48 @@ class DespachoServiceImplTest {
         assertEquals("saiu_para_entrega", DespachoServiceImpl.statusDoPedido(StatusDespacho.EM_ROTA));
         assertEquals("entregue", DespachoServiceImpl.statusDoPedido(StatusDespacho.ENTREGUE));
         assertEquals("cancelado", DespachoServiceImpl.statusDoPedido(StatusDespacho.CANCELADO));
+    }
+
+    @Test
+    void deveUsarOEnderecoDaLojaQuandoNaoVieremCoordenadasDeOrigem() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(geocodingClient.buscar("Rua da Loja, 100")).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, "Rua da Loja, 100", -8.8910, -36.4820, "cliente-1"));
+
+        assertEquals(-8.8829, res.latitudeOrigem());
+        assertEquals(-36.4966, res.longitudeOrigem());
+        assertEquals(1840, res.distanciaMetros());
+    }
+
+    @Test
+    void semCoordenadasNemEnderecoDeOrigemDevolve400() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(
+            new DespachoRequestDTO(pedidoId, null, null, " ", -8.8910, -36.4820, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(frotaClient, geocodingClient);
+    }
+
+    @Test
+    void enderecoDeOrigemNaoEncontradoDevolve422() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(geocodingClient.buscar("Endereco que nao existe")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(
+            new DespachoRequestDTO(pedidoId, null, null, "Endereco que nao existe", -8.8910, -36.4820, null)));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        verifyNoInteractions(frotaClient);
     }
 }

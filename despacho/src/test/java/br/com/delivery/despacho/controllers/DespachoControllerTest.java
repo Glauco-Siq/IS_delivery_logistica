@@ -113,7 +113,7 @@ class DespachoControllerTest {
     void deveRetornar200AoCancelarDespacho() throws Exception {
         UUID id = UUID.randomUUID();
         DespachoResponseDTO response = new DespachoResponseDTO(
-            id, UUID.randomUUID(), UUID.randomUUID(),
+            id, "ped-" + UUID.randomUUID(), UUID.randomUUID(),
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.CANCELADO,
             Instant.now(), Instant.now(), "cliente-1"
@@ -157,7 +157,7 @@ class DespachoControllerTest {
     void deveRetornar200AoConsultarDespachoPorId() throws Exception {
         UUID id = UUID.randomUUID();
         DespachoResponseDTO response = new DespachoResponseDTO(
-            id, UUID.randomUUID(), UUID.randomUUID(),
+            id, "ped-" + UUID.randomUUID(), UUID.randomUUID(),
             -8.8829, -36.4966, -8.8910, -36.4820,
             1840, 776, StatusDespacho.ALOCADO,
             Instant.now(), Instant.now(), "cliente-1"
