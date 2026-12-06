@@ -60,6 +60,7 @@ Seguimos os padrões combinados com a turma:
 - Datas em ISO 8601 UTC (`2026-11-20T14:30:00Z`); dinheiro em centavos inteiros (`2590`)
 - JWT no header `Authorization: Bearer <token>`
 - Header `X-Correlation-Id` repassado em toda chamada entre serviços
+- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder) e aparece no console com o `correlationId` (RNF-06)
 
 | HTTP | Quando usar |
 |------|-------------|
@@ -128,6 +129,7 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | POST | `/rastreios/{id}/coordenadas` | Registra nova coordenada |
 | GET | `/rastreios/{id}/historico` | Histórico de coordenadas |
 | PATCH | `/rastreios/{id}/status` | Atualiza status da entrega |
+| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
 
 ### Despacho — `:8012`
 | Método | Rota | Descrição |
@@ -136,6 +138,7 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | POST | `/despachos` | Aloca entregador para um pedido aprovado |
 | GET | `/despachos/{id}` | Consulta despacho |
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
+| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
 
 ---
 
@@ -154,7 +157,20 @@ cp .env.example .env   # e preencha IDENTIDADE_M2M_CLIENT_SECRET
 docker compose up --build
 ```
 
-Health check: `GET http://localhost:8010/saude` (Frota) ou `GET http://localhost:8010/actuator/health` (e 8011, 8012).
+Health check: `GET /saude` em cada serviço (`http://localhost:8010/saude`, `:8011/saude`, `:8012/saude`).
+Responde `{"servico": "...", "status": "UP", "banco": "UP", ...}`, ou **503** se o banco estiver fora do ar.
+
+Para ver as chamadas entre os serviços durante a demonstração (RNF-06):
+
+```bash
+docker compose logs -f despacho frota tracking
+```
+
+Cada chamada aparece nos dois lados com o mesmo `correlationId`: no Despacho como
+`Despacho consultando API de Frota: PATCH /api/v1/entregadores/{id}/status [correlationId=...]`
+e na Frota como `Frota recebeu PATCH /api/v1/entregadores/{id}/status`. Para testar a resiliência,
+`docker compose stop frota`: o `POST /despachos` responde **503** `Frota indisponível no momento`
+em cerca de 3 s e o Despacho continua no ar.
 
 ### Rodando um serviço fora do Docker
 
