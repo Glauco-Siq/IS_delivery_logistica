@@ -15,6 +15,10 @@ import br.com.delivery.frota.entities.DTOs.mappers.EntregadorMapper;
 import br.com.delivery.frota.entities.Entregador;
 import br.com.delivery.frota.exceptions.ConflitoEstadoException;
 import br.com.delivery.frota.exceptions.RecursoNaoEncontradoException;
+import br.com.delivery.frota.exceptions.ServicoIndisponivelException;
+import br.com.delivery.frota.integracoes.DadosEntregadorIdentidade;
+import br.com.delivery.frota.integracoes.PerfisClient;
+import java.time.Instant;
 import br.com.delivery.frota.repositories.EntregadorRepository;
 import br.com.delivery.frota.services.impl.EntregadorImpl;
 import java.util.List;
@@ -34,13 +38,16 @@ class EntregadorImplTest {
     @Mock
     private EntregadorRepository repository;
 
+    @Mock
+    private PerfisClient perfisClient;
+
     private EntregadorImpl service;
 
     private final UUID id = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new EntregadorImpl(repository, new EntregadorMapper());
+        service = new EntregadorImpl(repository, new EntregadorMapper(), perfisClient);
     }
 
     private Entregador entregador(StatusEntregador status) {
@@ -324,6 +331,89 @@ class EntregadorImplTest {
 
             assertThatThrownBy(() -> service.removerEntregador(id))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
+        }
+    }
+
+    /** Entregador que ainda não está na Frota: os dados vêm da Identidade (M2M). */
+    @Nested
+    class ImportacaoDaIdentidade {
+
+        private DadosEntregadorIdentidade daIdentidade(String telefone, String criadoEm) {
+            return new DadosEntregadorIdentidade(id, " Joao ", telefone, "moto", " ", criadoEm);
+        }
+
+        @Test
+        void consultaImportaComoInativoComDataDaIdentidade() {
+            when(repository.findById(id)).thenReturn(Optional.empty());
+            when(perfisClient.buscarEntregador(id))
+                .thenReturn(Optional.of(daIdentidade("87999990000", "2026-12-05T12:00:00.123456Z")));
+            salvarDevolveOProprio();
+
+            EntregadorResponse response = service.consultarEntregador(id);
+
+            assertThat(response.id()).isEqualTo(id);
+            assertThat(response.nome()).isEqualTo("Joao");
+            assertThat(response.telefone()).isEqualTo("87999990000");
+            assertThat(response.veiculo()).isEqualTo("moto");
+            assertThat(response.placa()).isNull();
+            assertThat(response.status()).isEqualTo(StatusEntregador.INATIVO);
+            assertThat(response.criadoEm()).isEqualTo(Instant.parse("2026-12-05T12:00:00Z"));
+            ArgumentCaptor<Entregador> captor = ArgumentCaptor.forClass(Entregador.class);
+            verify(repository).save(captor.capture());
+            assertThat(captor.getValue().getCpf()).isNull();
+        }
+
+        @Test
+        void entregadorFicaDisponivelNaPrimeiraVez() {
+            when(repository.findById(id)).thenReturn(Optional.empty());
+            when(perfisClient.buscarEntregador(id)).thenReturn(Optional.of(daIdentidade("87999990000", null)));
+            salvarDevolveOProprio();
+
+            EntregadorResponse response = service.alterarStatusEntregador(id, StatusEntregador.DISPONIVEL);
+
+            assertThat(response.status()).isEqualTo(StatusEntregador.DISPONIVEL);
+            // importa (inativo) e depois muda para disponivel
+            verify(repository, org.mockito.Mockito.times(2)).save(any(Entregador.class));
+        }
+
+        @Test
+        void naoExisteNaIdentidadeDa404() {
+            when(repository.findById(id)).thenReturn(Optional.empty());
+            when(perfisClient.buscarEntregador(id)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.consultarEntregador(id))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        void telefoneDeOutroEntregadorDa409() {
+            when(repository.findById(id)).thenReturn(Optional.empty());
+            when(perfisClient.buscarEntregador(id)).thenReturn(Optional.of(daIdentidade("87999990000", null)));
+            when(repository.existsByTelefone("87999990000")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.consultarEntregador(id))
+                .isInstanceOf(ConflitoEstadoException.class)
+                .hasMessageContaining("telefone");
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        void identidadeForaDoArPropaga503() {
+            when(repository.findById(id)).thenReturn(Optional.empty());
+            when(perfisClient.buscarEntregador(id)).thenThrow(new ServicoIndisponivelException("fora do ar"));
+
+            assertThatThrownBy(() -> service.alterarStatusEntregador(id, StatusEntregador.DISPONIVEL))
+                .isInstanceOf(ServicoIndisponivelException.class);
+        }
+
+        @Test
+        void quemJaEstaNaFrotaNaoConsultaAIdentidade() {
+            when(repository.findById(id)).thenReturn(Optional.of(entregador(StatusEntregador.DISPONIVEL)));
+
+            service.consultarEntregador(id);
+
+            verify(perfisClient, never()).buscarEntregador(any());
         }
     }
 }

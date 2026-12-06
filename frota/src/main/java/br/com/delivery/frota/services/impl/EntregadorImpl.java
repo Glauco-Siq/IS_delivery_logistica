@@ -8,6 +8,8 @@ import br.com.delivery.frota.entities.DTOs.mappers.EntregadorMapper;
 import br.com.delivery.frota.entities.Entregador;
 import br.com.delivery.frota.exceptions.ConflitoEstadoException;
 import br.com.delivery.frota.exceptions.RecursoNaoEncontradoException;
+import br.com.delivery.frota.integracoes.DadosEntregadorIdentidade;
+import br.com.delivery.frota.integracoes.PerfisClient;
 import br.com.delivery.frota.repositories.EntregadorRepository;
 import br.com.delivery.frota.services.interfaces.EntregadorService;
 import java.util.List;
@@ -24,10 +26,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class EntregadorImpl implements EntregadorService {
     private final EntregadorRepository entregadorRepository;
     private final EntregadorMapper entregadorMapper;
+    private final PerfisClient perfisClient;
 
     /**
-     * Registra o entregador criado pelo Perfis (RF-FRO-01 / RF-FRO-07).
-     * Usa o id enviado pelo Perfis, para o entregador ter o mesmo id em todo o sistema.
+     * Cadastro manual pelo ADMIN (RF-FRO-01 / RF-FRO-07). O caminho normal é a importação
+     * automática da Identidade (ver {@link #importarDaIdentidade}); aqui o id, se informado,
+     * deve ser o mesmo UUID do perfil na Identidade.
      */
     @Override
     @Transactional
@@ -56,7 +60,7 @@ public class EntregadorImpl implements EntregadorService {
 
         Entregador salvo = entregadorRepository.save(entregador);
         log.info("Frota: entregador {} registrado como '{}'{}", salvo.getId(), StatusEntregador.DISPONIVEL.getValor(),
-            dados.id() != null ? " (id informado pelo Perfis)" : " (id gerado pela Frota)");
+            dados.id() != null ? " (id informado)" : " (id gerado pela Frota)");
         return entregadorMapper.entityToResponseDto(salvo);
     }
 
@@ -82,10 +86,11 @@ public class EntregadorImpl implements EntregadorService {
         return entregadoresList.stream().map(entregadorMapper::entityToResponseDto).collect(Collectors.toList());
     }
 
+    /** Se o entregador ainda não está na Frota, busca os dados na Identidade e registra. */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public EntregadorResponse consultarEntregador(UUID idEntregador) {
-        return entregadorMapper.entityToResponseDto(buscarOuFalhar(idEntregador));
+        return entregadorMapper.entityToResponseDto(buscarOuImportar(idEntregador));
     }
 
     @Override
@@ -111,7 +116,7 @@ public class EntregadorImpl implements EntregadorService {
     @Override
     @Transactional
     public EntregadorResponse alterarStatusEntregador(UUID idEntregador, StatusEntregador novoStatus) {
-        Entregador entregador = buscarOuFalhar(idEntregador);
+        Entregador entregador = buscarOuImportar(idEntregador);
         StatusEntregador statusAtual = entregador.getStatusEntregador();
 
         String motivo = statusAtual.motivoTransicaoProibida(novoStatus);
@@ -143,5 +148,40 @@ public class EntregadorImpl implements EntregadorService {
     private Entregador buscarOuFalhar(UUID idEntregador) {
         return entregadorRepository.findById(idEntregador)
             .orElseThrow(() -> new RecursoNaoEncontradoException("Entregador nao encontrado."));
+    }
+
+    private Entregador buscarOuImportar(UUID idEntregador) {
+        return entregadorRepository.findById(idEntregador)
+            .orElseGet(() -> importarDaIdentidade(idEntregador));
+    }
+
+    /**
+     * O cadastro do entregador é da Identidade (Equipe 1): na primeira vez que a Frota vê o id,
+     * consulta o Perfis por M2M e guarda só os dados mínimos combinados. Nasce 'inativo'
+     * e só entra na fila do Despacho quando ficar 'disponivel'.
+     */
+    private Entregador importarDaIdentidade(UUID idEntregador) {
+        DadosEntregadorIdentidade dados = perfisClient.buscarEntregador(idEntregador)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Entregador nao encontrado."));
+
+        String telefone = textoOuNulo(dados.telefone());
+        if (telefone != null && entregadorRepository.existsByTelefone(telefone)) {
+            throw new ConflitoEstadoException(
+                "O telefone deste entregador na Identidade ja pertence a outro entregador da Frota.");
+        }
+
+        Entregador entregador = new Entregador();
+        entregador.setId(idEntregador);
+        entregador.setNome(textoOuNulo(dados.nome()));
+        entregador.setTelefone(telefone);
+        entregador.setTipoVeiculo(textoOuNulo(dados.veiculo()));
+        entregador.setPlaca(textoOuNulo(dados.placa()));
+        entregador.setCriadoEm(dados.criadoEmUtc());
+        entregador.setStatusEntregador(StatusEntregador.INATIVO);
+
+        Entregador salvo = entregadorRepository.save(entregador);
+        log.info("Frota: entregador {} importado da Identidade com status '{}'",
+            idEntregador, StatusEntregador.INATIVO.getValor());
+        return salvo;
     }
 }

@@ -6,12 +6,14 @@ import br.com.delivery.frota.entities.DTOs.EntregadorAtualizacaoDto;
 import br.com.delivery.frota.entities.DTOs.EntregadorRequestDto;
 import br.com.delivery.frota.entities.DTOs.EntregadorResponse;
 import br.com.delivery.frota.exceptions.ApiErrorResponse;
+import br.com.delivery.frota.seguranca.ControleAcesso;
 import br.com.delivery.frota.services.interfaces.EntregadorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -34,27 +36,38 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/entregadores")
 @Tag(name = "Entregadores", description = "Gestao da frota de entregadores (Equipe 4 - Logistica)")
+@SecurityRequirement(name = "bearer")
+@ApiResponse(responseCode = "401", description = "Token ausente, invalido, expirado ou revogado (validado no RBAC)",
+    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+@ApiResponse(responseCode = "403", description = "O papel do usuario nao permite a operacao",
+    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+@ApiResponse(responseCode = "503", description = "RBAC ou Perfis (Identidade) indisponivel",
+    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
 @ApiResponse(responseCode = "500", description = "Erro interno",
     content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
 public class EntregadorController {
     private final EntregadorService entregadorService;
+    private final ControleAcesso controleAcesso;
 
     @PostMapping
-    @Operation(summary = "Registra entregador na Frota",
-        description = "Chamado pelo Perfis ao criar o entregador, enviando o mesmo id do Perfis no campo 'id'. "
-            + "O entregador nasce 'disponivel'. nome, telefone e veiculo sao obrigatorios; placa e cpf sao opcionais.")
+    @Operation(summary = "Cadastro manual de entregador (ADMIN)",
+        description = "Normalmente nao e necessario: na primeira consulta ou alteracao de status de um id desconhecido, "
+            + "a Frota importa o entregador da Identidade. Se usado, envie no campo 'id' o mesmo UUID do perfil na "
+            + "Identidade. O entregador nasce 'disponivel'. nome, telefone e veiculo sao obrigatorios; placa e cpf sao opcionais.")
     @ApiResponse(responseCode = "201", description = "Entregador registrado (header Location aponta para ele)")
     @ApiResponse(responseCode = "400", description = "Campo obrigatorio ausente, id que nao e UUID ou JSON invalido",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Id, telefone ou cpf ja registrados",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<EntregadorResponse> cadastrarEntregador(@Valid @RequestBody EntregadorRequestDto entregadorRequestDto) {
+        controleAcesso.exigirAdmin();
         EntregadorResponse criado = entregadorService.cadastrarEntregador(entregadorRequestDto);
         return ResponseEntity.created(URI.create("/api/v1/entregadores/" + criado.id())).body(criado);
     }
 
     @GetMapping
-    @Operation(summary = "Lista entregadores", description = "Sem filtro lista todos. Usado pelo Despacho com ?status=disponivel.")
+    @Operation(summary = "Lista entregadores (ADMIN e Despacho)",
+        description = "Sem filtro lista todos. Usado pelo Despacho com ?status=disponivel.")
     @ApiResponse(responseCode = "200", description = "Lista de entregadores")
     @ApiResponse(responseCode = "400", description = "Status invalido",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
@@ -62,22 +75,27 @@ public class EntregadorController {
         @Parameter(description = "Filtro opcional (aceita maiusculas)",
             schema = @Schema(type = "string", allowableValues = {"disponivel", "ocupado", "inativo"}))
         @RequestParam(required = false) StatusEntregador status) {
+        controleAcesso.exigirAdmin();
         return ResponseEntity.ok(entregadorService.listarEntregadoresPorStatus(status));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Consulta entregador pelo id")
+    @Operation(summary = "Consulta entregador pelo id (ADMIN ou o proprio entregador)",
+        description = "Se o id ainda nao esta na Frota, busca os dados na Identidade (M2M) e registra o entregador "
+            + "como 'inativo'.")
     @ApiResponse(responseCode = "200", description = "Entregador encontrado")
     @ApiResponse(responseCode = "400", description = "Id invalido",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Entregador nao encontrado",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<EntregadorResponse> consultarEntregadorPorId(@PathVariable UUID id) {
+        controleAcesso.exigirAdminOuProprioEntregador(id);
         return ResponseEntity.ok(entregadorService.consultarEntregador(id));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Atualiza dados cadastrais", description = "nome, telefone e veiculo sao obrigatorios; placa e opcional.")
+    @Operation(summary = "Atualiza dados cadastrais (ADMIN)",
+        description = "nome, telefone e veiculo sao obrigatorios; placa e opcional (se omitida, e apagada).")
     @ApiResponse(responseCode = "200", description = "Entregador atualizado")
     @ApiResponse(responseCode = "400", description = "Campo obrigatorio ausente ou JSON invalido",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
@@ -87,12 +105,15 @@ public class EntregadorController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<EntregadorResponse> atualizarDados(@PathVariable UUID id,
                                                              @Valid @RequestBody EntregadorAtualizacaoDto entregadorAtualizacaoDto) {
+        controleAcesso.exigirAdmin();
         return ResponseEntity.ok(entregadorService.atualizarDadosEntregador(id, entregadorAtualizacaoDto));
     }
 
     @PatchMapping("/{id}/status")
     @Operation(summary = "Altera o status do entregador",
-        description = "Usado pelo Despacho para ocupar (alocar) e liberar entregadores. "
+        description = "Usado pelo Despacho para ocupar (alocar) e liberar entregadores, e pelo proprio entregador "
+            + "(token ENTREGADOR) para ficar 'disponivel' ou 'inativo'. Se o id ainda nao esta na Frota, "
+            + "ele e importado da Identidade antes. "
             + "Corpo: {\"status\": \"ocupado\"} ou apenas \"ocupado\". "
             + "Devolve 409 se o entregador ja estiver ocupado, se estiver inativo e for ocupado, "
             + "ou se estiver ocupado e for inativado.")
@@ -105,11 +126,12 @@ public class EntregadorController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<EntregadorResponse> alterarStatus(@PathVariable UUID id,
                                                             @Valid @RequestBody AlteracaoStatusRequest corpo) {
+        controleAcesso.verificarAlteracaoDeStatus(id, corpo.status());
         return ResponseEntity.ok(entregadorService.alterarStatusEntregador(id, corpo.status()));
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Inativa o entregador",
+    @Operation(summary = "Inativa o entregador (ADMIN)",
         description = "Exclusao logica: o entregador passa a 'inativo' e o historico de despachos e preservado.")
     @ApiResponse(responseCode = "204", description = "Entregador inativado")
     @ApiResponse(responseCode = "404", description = "Entregador nao encontrado",
@@ -117,6 +139,7 @@ public class EntregadorController {
     @ApiResponse(responseCode = "409", description = "Entregador esta em entrega",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<Void> removerEntregador(@PathVariable UUID id) {
+        controleAcesso.exigirAdmin();
         entregadorService.removerEntregador(id);
         return ResponseEntity.noContent().build();
     }
