@@ -25,6 +25,8 @@ import br.com.delivery.frota.entities.DTOs.EntregadorRequestDto;
 import br.com.delivery.frota.entities.DTOs.EntregadorResponse;
 import br.com.delivery.frota.exceptions.ConflitoEstadoException;
 import br.com.delivery.frota.exceptions.RecursoNaoEncontradoException;
+import br.com.delivery.frota.integracoes.RbacClient;
+import br.com.delivery.frota.seguranca.ControleAcesso;
 import br.com.delivery.frota.services.interfaces.EntregadorService;
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = EntregadorController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, ControleAcesso.class})
 class EntregadorControllerTest {
 
     private static final String URL = "/api/v1/entregadores";
@@ -50,6 +52,10 @@ class EntregadorControllerTest {
 
     @MockitoBean
     private EntregadorService service;
+
+    /** Sem header Authorization o RBAC não é chamado (modo sem token obrigatório, como o Despacho). */
+    @MockitoBean
+    private RbacClient rbacClient;
 
     private final UUID id = UUID.fromString("11111111-1111-1111-1111-111111111111");
 

@@ -63,6 +63,22 @@ public class GlobalExceptionHandler {
             .body(ApiErrorResponse.of(mensagem));
     }
 
+    // 401 - Token inválido, expirado ou revogado
+    @ExceptionHandler(TokenInvalidoException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnauthorized(TokenInvalidoException ex) {
+        return ResponseEntity
+            .status(HttpStatus.UNAUTHORIZED)
+            .body(ApiErrorResponse.of(ex.getMessage()));
+    }
+
+    // 403 - Token válido, mas o papel não permite a operação (RBAC)
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<ApiErrorResponse> handleForbidden(AcessoNegadoException ex) {
+        return ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
+            .body(ApiErrorResponse.of(ex.getMessage()));
+    }
+
     // 404 - Recurso inexistente
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(RecursoNaoEncontradoException ex) {
