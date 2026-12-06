@@ -21,7 +21,7 @@ Este repositório concentra **3 microsserviços independentes**, cada um com seu
 
 | Serviço | Porta | Responsabilidade |
 |---------|-------|------------------|
-| **Frota** | 8010 | Cadastro e gestão de entregadores, status de disponibilidade (ativo/inativo/em entrega) |
+| **Frota** | 8010 | Cadastro e gestão de entregadores, status de disponibilidade (disponivel/ocupado/inativo) |
 | **Tracking** | 8011 | Rastreamento da entrega, registro e consulta de coordenadas, histórico de posições |
 | **Despacho** | 8012 | Cálculo de frete e alocação do entregador ao pedido aprovado |
 
@@ -60,6 +60,7 @@ Seguimos os padrões combinados com a turma:
 - Datas em ISO 8601 UTC (`2026-11-20T14:30:00Z`); dinheiro em centavos inteiros (`2590`)
 - JWT no header `Authorization: Bearer <token>`
 - Header `X-Correlation-Id` repassado em toda chamada entre serviços
+- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder) e aparece no console com o `correlationId` (RNF-06)
 
 | HTTP | Quando usar |
 |------|-------------|
@@ -82,11 +83,43 @@ Todas as rotas abaixo têm o prefixo `/api/v1`.
 ### Frota — `:8010`
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/entregadores` | Cadastra entregador |
-| GET | `/entregadores` | Lista entregadores (filtro `?status=disponivel`) |
-| GET | `/entregadores/{id}` | Detalha entregador |
-| PATCH | `/entregadores/{id}/status` | Altera disponibilidade |
-| DELETE | `/entregadores/{id}` | Remove/inativa entregador |
+| Método | Rota | Quem pode (com token) | Descrição |
+|--------|------|-----------------------|-----------|
+| GET | `/entregadores` | ADMIN, Despacho | Lista entregadores (filtro opcional `?status=disponivel`) |
+| GET | `/entregadores/{id}` | ADMIN, o próprio entregador | Detalha entregador; se o id ainda não está na Frota, importa da Identidade |
+| PATCH | `/entregadores/{id}/status` | ADMIN, Despacho, o próprio entregador | Altera status: corpo `{"status": "disponivel"}` ou só `"disponivel"` |
+| POST | `/entregadores` | ADMIN | Cadastro manual (normalmente desnecessário: ver importação abaixo) |
+| PUT | `/entregadores/{id}` | ADMIN | Atualiza dados (`nome`, `telefone`, `veiculo`; `placa` opcional) |
+| DELETE | `/entregadores/{id}` | ADMIN | Inativa o entregador (exclusão lógica, mantém o histórico) |
+| GET | `/saude` | público | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+#### Integração com a Identidade (Equipe 1)
+
+- **Token de usuário:** a Frota valida online o `Authorization: Bearer <token>` em
+  `POST /v1/tokens/validar` do RBAC e usa `conta_id` e `role`. Token recusado → 401;
+  papel sem permissão → 403; RBAC/Auth fora do ar → 503 (falha fechada).
+  - `ENTREGADOR`: só o próprio cadastro (`conta_id` = id do entregador) e só pode se colocar
+    como `disponivel` ou `inativo` (`ocupado` é do Despacho).
+  - `ADMIN`: todas as rotas. `CLIENTE` e `LOJA`: 403.
+- **Dados do entregador (M2M):** o cadastro é da Identidade. Na primeira vez que a Frota vê um
+  id (GET ou PATCH de status), ela pega um token M2M no Auth (cliente `logistica_frota`, escopo
+  `entregadores:ler_integracao`), consulta `GET /v1/integracoes/logistica/entregadores/{id}` no Perfis
+  e guarda só `id`, `nome`, `telefone`, `veiculo`, `placa` e `criadoEm` (data de criação do perfil).
+  O entregador nasce `inativo` e entra na fila do Despacho quando fica `disponivel`.
+  Não existe na Identidade → 404; Perfis/Auth fora do ar → 503.
+- **Status operacional** (`disponivel`/`ocupado`/`inativo`) é só da Frota, separado da situação
+  cadastral da conta na Identidade.
+
+| Variável | Padrão | Uso |
+|----------|--------|-----|
+| `IDENTIDADE_M2M_CLIENT_SECRET` | vazio | Segredo do `logistica_frota`. **Só no `.env` ou no ambiente, nunca no Git.** Vazio = importação desligada |
+| `FROTA_EXIGIR_TOKEN` | `true` (`false` no compose) | `true`: toda rota `/api/**` exige token. `false`: aceita chamadas sem token (o Despacho ainda chama assim), mas quem manda token é validado |
+| `IDENTIDADE_AUTH_URL`, `IDENTIDADE_RBAC_URL`, `IDENTIDADE_PERFIS_URL` | URLs de staging no Render | Endereços da Identidade |
+| `IDENTIDADE_TIMEOUT_CONEXAO`, `IDENTIDADE_TIMEOUT_LEITURA` | `5s`, `40s` | Tempo limite das chamadas (o Render demora para acordar) |
+
+Status do entregador: `disponivel`, `ocupado`, `inativo` (a entrada aceita maiúsculas).
+O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar quem já está
+`ocupado` (o Despacho tenta o próximo), ocupar um `inativo` ou inativar quem está em entrega.
 
 ### Tracking — `:8011`
 | Método | Rota | Descrição |
@@ -96,14 +129,36 @@ Todas as rotas abaixo têm o prefixo `/api/v1`.
 | POST | `/rastreios/{id}/coordenadas` | Registra nova coordenada |
 | GET | `/rastreios/{id}/historico` | Histórico de coordenadas |
 | PATCH | `/rastreios/{id}/status` | Atualiza status da entrega |
+| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
 
 ### Despacho — `:8012`
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | POST | `/fretes/calcular` | Calcula frete (retorno em centavos) |
-| POST | `/despachos` | Aloca entregador para um pedido aprovado |
+| POST | `/despachos` | Aloca entregador para um pedido aprovado (`pedido_id` em texto; `cliente_id` opcional) |
 | GET | `/despachos/{id}` | Consulta despacho |
+| GET | `/despachos?pedido_id=` | Consulta despacho pelo pedido |
+| GET | `/despachos/rastreio?pedido_id=` | Resumo para o front: entregador, posição, progresso (0 a 1) e tempo estimado |
+| PATCH | `/despachos/{id}/status` | Avança o status: `{"status": "coletado" \| "em_rota" \| "entregue"}` |
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
+| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+Ao chegar em `entregue`, o Despacho libera o entregador na Frota e publica `entrega.concluida`
+em Notificações (Equipe 5, `POST /v1/eventos`), que manda o e-mail para o cliente. O evento só
+sai se o despacho tiver `cliente_id`. Variáveis: `NOTIFICACOES_SERVICE_URL` (padrão
+`http://localhost:8014`), `IDENTIDADE_SERVICE_URL` (padrão `http://localhost:8001`, de onde vem
+o token) e `NOTIFICACOES_HABILITADO` (`false` desliga o envio).
+
+### Integração com as outras equipes
+
+| Equipe | Repositório | Como a Logística participa |
+|--------|-------------|----------------------------|
+| 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
+| Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
+
+Para rodar junto com o Financeiro, suba o deles com os mocks e **pare o mock da Logística**, que
+também usa a porta 8010: `docker compose --profile mocks up -d --build` e depois
+`docker compose stop mock-logistica`. Os mocks de Identidade (8001) e Pedidos (8008) continuam no ar.
 
 ---
 
@@ -115,11 +170,27 @@ Pré-requisito: Docker instalado.
 # uma vez por máquina: rede compartilhada com as outras equipes
 docker network create delivery-net
 
+# segredo M2M da Frota (recebido por canal privado) no .env, que fica fora do Git
+cp .env.example .env   # e preencha IDENTIDADE_M2M_CLIENT_SECRET
+
 # sobe os 3 serviços + bancos
 docker compose up --build
 ```
 
-Health check: `GET http://localhost:8010/actuator/health` (e 8011, 8012).
+Health check: `GET /saude` em cada serviço (`http://localhost:8010/saude`, `:8011/saude`, `:8012/saude`).
+Responde `{"servico": "...", "status": "UP", "banco": "UP", ...}`, ou **503** se o banco estiver fora do ar.
+
+Para ver as chamadas entre os serviços durante a demonstração (RNF-06):
+
+```bash
+docker compose logs -f despacho frota tracking
+```
+
+Cada chamada aparece nos dois lados com o mesmo `correlationId`: no Despacho como
+`Despacho consultando API de Frota: PATCH /api/v1/entregadores/{id}/status [correlationId=...]`
+e na Frota como `Frota recebeu PATCH /api/v1/entregadores/{id}/status`. Para testar a resiliência,
+`docker compose stop frota`: o `POST /despachos` responde **503** `Frota indisponível no momento`
+em cerca de 3 s e o Despacho continua no ar.
 
 ### Rodando um serviço fora do Docker
 

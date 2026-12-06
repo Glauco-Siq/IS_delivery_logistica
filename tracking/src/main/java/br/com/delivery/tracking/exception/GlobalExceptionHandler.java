@@ -9,6 +9,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -55,4 +56,12 @@ public class GlobalExceptionHandler {
         log.warn("Identidade indisponível: {}", erro.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErroResponse.de(erro.getMessage()));
     }
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErroResponse> rotaNaoEncontrada(NoResourceFoundException erro) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(ErroResponse.de("Rota não encontrada"));
+    }
+
+
+
 }
