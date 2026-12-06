@@ -1,6 +1,5 @@
 package br.com.delivery.tracking.exception;
 
-import br.com.delivery.tracking.service.LocalizacaoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
