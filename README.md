@@ -192,6 +192,39 @@ e na Frota como `Frota recebeu PATCH /api/v1/entregadores/{id}/status`. Para tes
 `docker compose stop frota`: o `POST /despachos` responde **503** `Frota indisponível no momento`
 em cerca de 3 s e o Despacho continua no ar.
 
+### Demonstração com o Postman
+
+A coleção [`docs/postman/logistica.postman_collection.json`](docs/postman/logistica.postman_collection.json)
+reproduz o fluxo da seção 10 do documento, com testes automáticos em cada requisição.
+
+1. Suba a stack (`docker compose up -d --build`) e espere o `/saude` dos 3 serviços.
+2. No Postman: **Import** → escolha o arquivo. As URLs ficam nas variáveis da coleção
+   (`frotaUrl`, `trackingUrl`, `despachoUrl`, por padrão `localhost:8010/8011/8012`).
+3. Clique com o botão direito na coleção → **Run collection** → **Run**.
+
+| Pasta | O que mostra |
+|---|---|
+| 1. Saúde | `GET /saude` dos 3 serviços |
+| 2. Fluxo da entrega | entregador na Frota → frete → despacho (Frota marca ocupado, Tracking abre o rastreio) → reenvio idempotente → coletado → em rota → posições no Tracking → tela de acompanhamento → entregue (entregador volta a disponível) |
+| 3. Cancelamento e ordem dos status | voltar status dá 409, cancelar libera o entregador, cancelar de novo dá 409 |
+| 4. Erros de validação | JSON inválido, campos ausentes, id inexistente, latitude fora da faixa, telefone repetido |
+| 5. Resiliência | só roda com um serviço parado (senão é pulada): Frota parada → 503 em ~3 s; Tracking parado → despacho criado mesmo assim |
+
+Ids, telefones e `pedidoId` são gerados a cada execução, então a coleção pode rodar várias vezes
+no mesmo banco. Cada requisição manda um `X-Correlation-Id` novo (`postman-...`), que aparece no
+console do Postman e nos logs (`docker compose logs despacho frota | grep postman-...`).
+
+Pela linha de comando, com o [newman](https://www.npmjs.com/package/newman):
+
+```bash
+npx newman run docs/postman/logistica.postman_collection.json
+```
+
+Para a pasta 5, pare o serviço antes (`docker compose stop frota`), rode só ela com
+`--folder "5. Resiliência (pare um serviço antes)"` e depois `docker compose start frota`.
+O newman lista a checagem de saúde do serviço parado como `Error`: é esperado, é ela que decide
+se a requisição roda.
+
 ### Rodando um serviço fora do Docker
 
 ```bash
@@ -234,7 +267,7 @@ IS_delivery_logistica/
 │   ├── src/test/java/br/com/delivery/despacho/
 │   ├── pom.xml
 │   └── Dockerfile
-├── docs/                 # contratos OpenAPI, diagramas, requisitos
+├── docs/                 # contratos OpenAPI, diagramas, requisitos, coleção do Postman
 ├── .github/              # CI e templates de PR e issue
 ├── docker-compose.yml
 ├── .env.example
