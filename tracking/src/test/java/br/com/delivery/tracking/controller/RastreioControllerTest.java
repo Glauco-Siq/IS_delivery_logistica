@@ -1,5 +1,5 @@
 package br.com.delivery.tracking.controller;
-
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -64,4 +64,13 @@ class RastreioControllerTest {
             .andExpect(jsonPath("$.erro").value(true))
             .andExpect(jsonPath("$.mensagem").value("entregadorId é obrigatório"));
     }
+
+    @Test
+    void rotaInexistenteRetorna404() throws Exception {
+        mockMvc.perform(get("/api/v1/rota-que-nao-existe"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Rota não encontrada"));
+    }
+
 }
