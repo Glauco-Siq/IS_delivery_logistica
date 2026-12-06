@@ -28,6 +28,8 @@ public class FrotaClient {
     public FrotaClient(@Value("${services.frota.url:http://localhost:8010}") String baseUrl) {
         this.restClient = RestClient.builder()
             .baseUrl(baseUrl)
+            .requestFactory(TimeoutsHttp.fabrica())
+            .requestInterceptor(new LogChamadasHttp("Frota"))
             .build();
     }
 
@@ -36,18 +38,16 @@ public class FrotaClient {
     public List<EntregadorFrotaDTO> listarDisponiveis() {
         String correlationId = obterCorrelationId();
         try {
-            log.info("[despacho] -> frota GET /api/v1/entregadores?status=DISPONIVEL");
             List<EntregadorFrotaDTO> resposta = restClient.get()
                 .uri("/api/v1/entregadores?status=DISPONIVEL")
                 .header("X-Correlation-Id", correlationId)
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
 
-            log.info("[despacho] <- frota 200 disponiveis={}", resposta != null ? resposta.size() : 0);
+            log.info("Despacho: a Frota tem {} entregador(es) disponivel(is)", resposta != null ? resposta.size() : 0);
             return resposta != null ? resposta : Collections.emptyList();
 
         } catch (ResourceAccessException e) {
-            log.warn("[despacho] xx frota sem resposta: {}", e.getMessage());
             throw new BusinessException("Frota indisponível no momento", HttpStatus.SERVICE_UNAVAILABLE);
         }
     }
