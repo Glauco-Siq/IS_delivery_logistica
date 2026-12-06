@@ -16,6 +16,8 @@ public class TrackingClient {
     public TrackingClient(@Value("${services.tracking.url:http://localhost:8011}") String baseUrl) {
         this.restClient = RestClient.builder()
             .baseUrl(baseUrl)
+            .requestFactory(TimeoutsHttp.fabrica())
+            .requestInterceptor(new LogChamadasHttp("Tracking"))
             .build();
     }
 
