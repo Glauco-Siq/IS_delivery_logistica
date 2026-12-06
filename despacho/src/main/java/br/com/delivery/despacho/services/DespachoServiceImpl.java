@@ -35,6 +35,10 @@ public class DespachoServiceImpl implements DespachoService{
     private static final EnumSet<StatusDespacho> STATUS_DE_ANDAMENTO =
         EnumSet.of(StatusDespacho.COLETADO, StatusDespacho.EM_ROTA, StatusDespacho.ENTREGUE);
 
+    /** Status em que o entregador ainda está com a entrega. */
+    private static final EnumSet<StatusDespacho> ENTREGA_EM_CURSO =
+        EnumSet.of(StatusDespacho.ALOCADO, StatusDespacho.COLETADO, StatusDespacho.EM_ROTA);
+
     @Value("${frete.base-centavos}")
     private int freteBaseCentavos;
 
@@ -117,6 +121,17 @@ public class DespachoServiceImpl implements DespachoService{
         Despacho despacho = despachoRepository.findByPedidoId(pedidoId)
             .orElseThrow(() -> new BusinessException(
                 "Despacho não encontrado para o pedido informado",
+                HttpStatus.NOT_FOUND
+            ));
+        return DespachoResponseDTO.fromEntity(despacho);
+    }
+
+    @Override
+    public DespachoResponseDTO consultarEntregaAtual(UUID entregadorId) {
+        Despacho despacho = despachoRepository
+            .findFirstByEntregadorIdAndStatusInOrderByCriadoEmDesc(entregadorId, ENTREGA_EM_CURSO)
+            .orElseThrow(() -> new BusinessException(
+                "Nenhuma entrega em andamento para este entregador",
                 HttpStatus.NOT_FOUND
             ));
         return DespachoResponseDTO.fromEntity(despacho);

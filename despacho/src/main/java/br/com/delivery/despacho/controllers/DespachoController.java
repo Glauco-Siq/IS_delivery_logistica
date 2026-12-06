@@ -41,6 +41,12 @@ public class DespachoController {
         return ResponseEntity.ok(despachoService.consultarPorPedidoId(pedidoId));
     }
 
+    /** Entrega em andamento do entregador (tela do entregador no front). 404 se ele estiver livre. */
+    @GetMapping("/despachos/atual")
+    public ResponseEntity<DespachoResponseDTO> consultarEntregaAtual(@RequestParam("entregador_id") UUID entregadorId) {
+        return ResponseEntity.ok(despachoService.consultarEntregaAtual(entregadorId));
+    }
+
     /**
      * Acompanhamento da entrega pelo id do pedido (usado pelo front).
      * O header Authorization, se vier, é repassado para Frota e Tracking.

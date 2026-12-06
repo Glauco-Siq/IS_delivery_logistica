@@ -58,6 +58,9 @@ services:
           property: password
       - key: JAVA_TOOL_OPTIONS
         value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
       # Igual ao docker compose: o Despacho chama a Frota sem token
       - key: FROTA_EXIGIR_TOKEN
         value: "false"
@@ -101,6 +104,9 @@ services:
           property: password
       - key: JAVA_TOOL_OPTIONS
         value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
 
   - type: web
     name: logistica-despacho
@@ -138,6 +144,9 @@ services:
           property: password
       - key: JAVA_TOOL_OPTIONS
         value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
       # URLs públicas da Frota e do Tracking. Se o Render der outro endereço a eles (quando o
       # nome já está em uso, ele acrescenta um sufixo), corrija aqui ou no painel do Despacho.
       - key: FROTA_SERVICE_URL

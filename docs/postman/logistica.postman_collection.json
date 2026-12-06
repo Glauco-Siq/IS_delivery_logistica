@@ -510,6 +510,50 @@
           ]
         },
         {
+          "name": "Entrega atual do entregador (Despacho)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/atual?entregador_id={{entregadorAlocadoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "atual"
+              ],
+              "query": [
+                {
+                  "key": "entregador_id",
+                  "value": "{{entregadorAlocadoId}}"
+                }
+              ]
+            },
+            "description": "O que a tela do entregador no front consulta: a entrega em andamento dele."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('É o despacho criado', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('despachoId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Entregador alocado está ocupado (Frota)",
           "request": {
             "method": "GET",
@@ -1050,6 +1094,53 @@
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('Status disponivel', () => pm.expect(pm.response.json().status).to.eql('disponivel'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregador livre não tem entrega atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/atual?entregador_id={{entregadorAlocadoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "atual"
+              ],
+              "query": [
+                {
+                  "key": "entregador_id",
+                  "value": "{{entregadorAlocadoId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem de erro: Nenhuma entrega em andamento', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Nenhuma entrega em andamento\");",
+                  "});"
                 ]
               }
             }

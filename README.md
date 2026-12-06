@@ -61,6 +61,7 @@ Seguimos os padrões combinados com a turma:
 - JWT no header `Authorization: Bearer <token>`
 - Header `X-Correlation-Id` repassado em toda chamada entre serviços
 - Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder, ajustáveis com `HTTP_TIMEOUT_CONEXAO` e `HTTP_TIMEOUT_LEITURA`) e aparece no console com o `correlationId` (RNF-06)
+- CORS: os 3 serviços aceitam chamadas do navegador vindas das origens em `CORS_ORIGENS` (separadas por vírgula; aceita padrões como `https://*.onrender.com`). O padrão é o front local, `http://localhost:5173`
 
 | HTTP | Quando usar |
 |------|-------------|
@@ -139,6 +140,7 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | GET | `/despachos/{id}` | Consulta despacho |
 | GET | `/despachos?pedido_id=` | Consulta despacho pelo pedido |
 | GET | `/despachos/rastreio?pedido_id=` | Resumo para o front: entregador, posição, progresso (0 a 1) e tempo estimado |
+| GET | `/despachos/atual?entregador_id=` | Entrega em andamento do entregador (alocado, coletado ou em rota); 404 se ele estiver livre |
 | PATCH | `/despachos/{id}/status` | Avança o status: `{"status": "coletado" \| "em_rota" \| "entregue"}` |
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
 | GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
@@ -155,6 +157,7 @@ o token) e `NOTIFICACOES_HABILITADO` (`false` desliga o envio).
 |--------|-------------|----------------------------|
 | 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
 | Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
+| Front da Logística | repositório próprio (`logistica-front`) | Telas do entregador, do acompanhamento do cliente e do admin da frota, com login pela Identidade |
 
 Para rodar junto com o Financeiro, suba o deles com os mocks e **pare o mock da Logística**, que
 também usa a porta 8010: `docker compose --profile mocks up -d --build` e depois
@@ -256,6 +259,7 @@ O que muda no Render (perfil Spring `render`, em `application-render.properties`
 |---|---|
 | Só 1 Postgres gratuito por conta | Os 3 serviços usam o mesmo banco, cada um no seu schema (`frota`, `tracking`, `despacho`), criado sozinho na primeira conexão |
 | Serviço gratuito não recebe tráfego da rede interna | O Despacho chama a Frota e o Tracking pelas URLs públicas |
+| O front fica em outro endereço | `CORS_ORIGENS` libera `https://logistica-front.onrender.com` nos 3 serviços (corrija se o front ganhar outro endereço) |
 | A porta é definida pelo Render | `server.port=${PORT}` |
 | 512 MB de RAM e 0,1 CPU | `JAVA_TOOL_OPTIONS` ajusta a JVM; cada serviço usa perto de 230 MB |
 | Sem acesso por 15 min o serviço dorme e leva ~2 min para subir | O Despacho espera até 120 s pela Frota e pelo Tracking (`HTTP_TIMEOUT_LEITURA`); o padrão local continua 10 s |
