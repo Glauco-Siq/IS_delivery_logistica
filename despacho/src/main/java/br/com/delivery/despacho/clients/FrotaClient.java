@@ -1,5 +1,6 @@
 package br.com.delivery.despacho.clients;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,7 @@ import br.com.delivery.despacho.exceptions.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -26,12 +28,20 @@ public class FrotaClient {
 
     private final RestClient restClient;
 
-    public FrotaClient(@Value("${services.frota.url:http://localhost:8010}") String baseUrl) {
+    @Autowired
+    public FrotaClient(@Value("${services.frota.url:http://localhost:8010}") String baseUrl,
+                       @Value("${services.http.timeout-conexao:3s}") Duration timeoutConexao,
+                       @Value("${services.http.timeout-leitura:10s}") Duration timeoutLeitura) {
         this.restClient = RestClient.builder()
             .baseUrl(baseUrl)
-            .requestFactory(TimeoutsHttp.fabrica())
+            .requestFactory(TimeoutsHttp.fabrica(timeoutConexao, timeoutLeitura))
             .requestInterceptor(new LogChamadasHttp("Frota"))
             .build();
+    }
+
+    /** Com os tempos limite padrão: 3 s para conectar e 10 s para responder. */
+    public FrotaClient(String baseUrl) {
+        this(baseUrl, TimeoutsHttp.CONEXAO, TimeoutsHttp.LEITURA);
     }
 
     public record EntregadorFrotaDTO(UUID id, String nome, String status) {}

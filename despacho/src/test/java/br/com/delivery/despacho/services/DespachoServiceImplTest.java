@@ -572,4 +572,38 @@ class DespachoServiceImplTest {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
         verifyNoInteractions(frotaClient);
     }
+
+    @Test
+    void entregaAtualDoEntregadorProcuraSoEntregasEmCurso() {
+        UUID entregadorId = UUID.randomUUID();
+        Despacho emRota = new Despacho();
+        emRota.setId(UUID.randomUUID());
+        emRota.setPedidoId("ped-" + UUID.randomUUID());
+        emRota.setEntregadorId(entregadorId);
+        emRota.setStatus(StatusDespacho.EM_ROTA);
+        when(despachoRepository.findFirstByEntregadorIdAndStatusInOrderByCriadoEmDesc(eq(entregadorId), anyCollection()))
+            .thenReturn(Optional.of(emRota));
+
+        DespachoResponseDTO res = service.consultarEntregaAtual(entregadorId);
+
+        assertEquals(emRota.getId(), res.id());
+        assertEquals(StatusDespacho.EM_ROTA, res.status());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<StatusDespacho>> status = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(despachoRepository).findFirstByEntregadorIdAndStatusInOrderByCriadoEmDesc(eq(entregadorId), status.capture());
+        assertEquals(java.util.Set.of(StatusDespacho.ALOCADO, StatusDespacho.COLETADO, StatusDespacho.EM_ROTA),
+            java.util.Set.copyOf(status.getValue()));
+    }
+
+    @Test
+    void entregadorSemEntregaEmCursoDa404() {
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findFirstByEntregadorIdAndStatusInOrderByCriadoEmDesc(eq(entregadorId), anyCollection()))
+            .thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.consultarEntregaAtual(entregadorId));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        assertEquals("Nenhuma entrega em andamento para este entregador", ex.getMessage());
+    }
 }
