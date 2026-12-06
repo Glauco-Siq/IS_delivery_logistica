@@ -1,9 +1,11 @@
 package br.com.delivery.despacho.controllers;
 
+import br.com.delivery.despacho.entities.DTOs.AtualizacaoStatusDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.DespachoResponseDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteRequestDTO;
 import br.com.delivery.despacho.entities.DTOs.FreteResponseDTO;
+import br.com.delivery.despacho.entities.DTOs.RastreioResponseDTO;
 import br.com.delivery.despacho.services.DespachoService;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -35,8 +37,26 @@ public class DespachoController {
     }
 
     @GetMapping("/despachos")
-    public ResponseEntity<DespachoResponseDTO> consultarDespachoPorPedido(@RequestParam("pedido_id") UUID pedidoId) {
+    public ResponseEntity<DespachoResponseDTO> consultarDespachoPorPedido(@RequestParam("pedido_id") String pedidoId) {
         return ResponseEntity.ok(despachoService.consultarPorPedidoId(pedidoId));
+    }
+
+    /**
+     * Acompanhamento da entrega pelo id do pedido (usado pelo front).
+     * O header Authorization, se vier, é repassado para Frota e Tracking.
+     */
+    @GetMapping("/despachos/rastreio")
+    public ResponseEntity<RastreioResponseDTO> rastrear(
+        @RequestParam("pedido_id") String pedidoId,
+        @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        return ResponseEntity.ok(despachoService.rastrearPorPedido(pedidoId, authorization));
+    }
+
+    @PatchMapping("/despachos/{id}/status")
+    public ResponseEntity<DespachoResponseDTO> atualizarStatus(@PathVariable UUID id,
+                                                               @Valid @RequestBody AtualizacaoStatusDTO dto) {
+        return ResponseEntity.ok(despachoService.atualizarStatus(id, dto.status()));
     }
 
     @PatchMapping("/despachos/{id}/cancelar")

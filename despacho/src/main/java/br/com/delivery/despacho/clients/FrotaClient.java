@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class FrotaClient {
@@ -72,6 +73,29 @@ public class FrotaClient {
                 return false;
             }
             throw e;
+        }
+    }
+
+    /**
+     * Nome do entregador para a tela de acompanhamento. Devolve {@code null} se a Frota
+     * não encontrar o entregador ou não responder: o rastreio continua sem o nome.
+     */
+    public String buscarNomeEntregador(UUID entregadorId, String authorization) {
+        try {
+            Map<String, Object> entregador = restClient.get()
+                .uri("/api/v1/entregadores/{id}", entregadorId)
+                .header("X-Correlation-Id", obterCorrelationId())
+                .headers(h -> {
+                    if (authorization != null && !authorization.isBlank()) {
+                        h.set("Authorization", authorization);
+                    }
+                })
+                .retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+            Object nome = entregador != null ? entregador.get("nome") : null;
+            return nome != null ? nome.toString() : null;
+        } catch (RestClientException e) {
+            return null;
         }
     }
 
