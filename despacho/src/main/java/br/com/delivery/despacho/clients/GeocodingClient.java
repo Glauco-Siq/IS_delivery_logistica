@@ -39,8 +39,10 @@ public class GeocodingClient {
     }
 
     /**
-     * Converte o endereço da LOJA em coordenadas.
-     * Não usar com endereço de cliente (dado pessoal - política do Nominatim).
+     * Converte um endereço em coordenadas: o da loja (origem) e, quando Pedidos não manda
+     * coordenadas, o do cliente (destino).
+     * O endereço do cliente é dado pessoal: só o necessário vai ao Nominatim (rua, número,
+     * bairro, cidade e UF, sem complemento) e no banco ficam só as coordenadas.
      * Retorna vazio se não achar ou se o Nominatim estiver fora do ar.
      */
     public Optional<CoordenadasDTO> buscar(String endereco) {
