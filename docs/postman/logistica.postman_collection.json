@@ -92,6 +92,18 @@
     {
       "key": "pedidoResilienciaId",
       "value": ""
+    },
+    {
+      "key": "pedidoEnderecosId",
+      "value": ""
+    },
+    {
+      "key": "telefoneEnderecos",
+      "value": ""
+    },
+    {
+      "key": "entregadorEnderecosId",
+      "value": ""
     }
   ],
   "item": [
@@ -1692,10 +1704,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Mensagem de erro: Destino', () => {",
+                  "pm.test('Mensagem de erro: destino', () => {",
                   "    const corpo = pm.response.json();",
                   "    pm.expect(corpo.erro).to.eql(true);",
-                  "    pm.expect(corpo.mensagem).to.include(\"Destino\");",
+                  "    pm.expect(corpo.mensagem).to.include(\"destino\");",
                   "});"
                 ]
               }
@@ -2415,6 +2427,261 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "6. Contrato com Pedidos (Eq. 3): endereços em texto (precisa de internet)",
+      "item": [
+        {
+          "name": "Checkout: frete por endereço",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Frete em centavos', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.distanciaMetros).to.be.above(0);",
+                  "    pm.expect(corpo.freteCentavos).to.be.at.least(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/fretes/calcular",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fretes",
+                "calcular"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Checkout: endereço não localizado → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Mensagem: endereço de destino', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include('endereço de destino');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Que Nao Existe Xyzzy, 99999, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/fretes/calcular",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fretes",
+                "calcular"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cadastrar entregador (Frota)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('entregadorEnderecosId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('telefoneEnderecos', '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{entregadorEnderecosId}}\",\n  \"nome\": \"Entregador Enderecos\",\n  \"telefone\": \"{{telefoneEnderecos}}\",\n  \"veiculo\": \"moto\",\n  \"placa\": \"PEX1E23\"\n}"
+            },
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pedido aprovado: despacho por endereço",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedidoEnderecosId', 'PED-END-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Alocado com as coordenadas do endereço', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.status).to.eql('alocado');",
+                  "    pm.expect(corpo.entregadorId).to.be.a('string');",
+                  "    pm.expect(corpo.latitudeDestino).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecosId}}\",\n  \"clienteId\": \"cliente-1\",\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mesmo pedidoId de novo não duplica",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Mesmo despacho', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "    pm.expect(pm.response.json().pedidoId).to.eql(pm.collectionVariables.get('pedidoEnderecosId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecosId}}\",\n  \"clienteId\": \"cliente-1\",\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            }
+          }
         }
       ]
     }
