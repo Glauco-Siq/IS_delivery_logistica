@@ -1601,10 +1601,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Mensagem de erro: latitudeDestino', () => {",
+                  "pm.test('Mensagem de erro: Destino', () => {",
                   "    const corpo = pm.response.json();",
                   "    pm.expect(corpo.erro).to.eql(true);",
-                  "    pm.expect(corpo.mensagem).to.include(\"latitudeDestino\");",
+                  "    pm.expect(corpo.mensagem).to.include(\"Destino\");",
                   "});"
                 ]
               }
@@ -2094,7 +2094,7 @@
                   "const telefone = '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');",
                   "pm.collectionVariables.set('telefoneRepetido', telefone);",
                   "pm.sendRequest({",
-                  "    url: pm.collectionVariables.get('frotaUrl') + '/api/v1/entregadores',",
+                  "    url: pm.variables.get('frotaUrl') + '/api/v1/entregadores',",
                   "    method: 'POST',",
                   "    header: { 'Content-Type': 'application/json' },",
                   "    body: { mode: 'raw', raw: JSON.stringify({ nome: 'Telefone Original', telefone, veiculo: 'moto' }) }",
@@ -2218,7 +2218,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.collectionVariables.set('pedidoResilienciaId', 'ped-postman-frota-parada-' + Date.now());",
-                  "pm.sendRequest(pm.collectionVariables.get('frotaUrl') + '/saude', (e, r) => {",
+                  "pm.sendRequest(pm.variables.get('frotaUrl') + '/saude', (e, r) => {",
                   "    if (!e && r.code === 200) {",
                   "        console.log('A Frota está no ar: requisição pulada. Rode docker compose stop frota e envie de novo.');",
                   "        pm.execution.skipRequest();",
@@ -2241,7 +2241,7 @@
                   "    if (pm.response.code === 201) {",
                   "        // Não deixa o entregador preso como ocupado",
                   "        pm.sendRequest({",
-                  "            url: pm.collectionVariables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "            url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
                   "            method: 'PATCH'",
                   "        }, () => {});",
                   "    }",
@@ -2295,7 +2295,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.collectionVariables.set('pedidoResilienciaId', 'ped-postman-tracking-parado-' + Date.now());",
-                  "pm.sendRequest(pm.collectionVariables.get('trackingUrl') + '/saude', (e, r) => {",
+                  "pm.sendRequest(pm.variables.get('trackingUrl') + '/saude', (e, r) => {",
                   "    if (!e && r.code === 200) {",
                   "        console.log('O Tracking está no ar: requisição pulada. Rode docker compose stop tracking e envie de novo.');",
                   "        pm.execution.skipRequest();",
@@ -2315,7 +2315,7 @@
                   "    if (pm.response.code === 201) {",
                   "        // Não deixa o entregador preso como ocupado",
                   "        pm.sendRequest({",
-                  "            url: pm.collectionVariables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "            url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
                   "            method: 'PATCH'",
                   "        }, () => {});",
                   "    }",

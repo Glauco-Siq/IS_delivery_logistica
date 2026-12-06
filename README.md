@@ -60,7 +60,7 @@ Seguimos os padrões combinados com a turma:
 - Datas em ISO 8601 UTC (`2026-11-20T14:30:00Z`); dinheiro em centavos inteiros (`2590`)
 - JWT no header `Authorization: Bearer <token>`
 - Header `X-Correlation-Id` repassado em toda chamada entre serviços
-- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder) e aparece no console com o `correlationId` (RNF-06)
+- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder, ajustáveis com `HTTP_TIMEOUT_CONEXAO` e `HTTP_TIMEOUT_LEITURA`) e aparece no console com o `correlationId` (RNF-06)
 
 | HTTP | Quando usar |
 |------|-------------|
@@ -225,6 +225,56 @@ Para a pasta 5, pare o serviço antes (`docker compose stop frota`), rode só el
 O newman lista a checagem de saúde do serviço parado como `Error`: é esperado, é ela que decide
 se a requisição roda.
 
+Para rodar contra o Render, troque as três URLs nas variáveis da coleção (ou crie um ambiente no
+Postman com `frotaUrl`, `trackingUrl` e `despachoUrl`). No newman:
+`--env-var frotaUrl=https://logistica-frota.onrender.com` (e o mesmo para as outras duas).
+
+### Deploy no Render
+
+O [`render.yaml`](render.yaml) na raiz é um *Blueprint*: cria de uma vez os 3 serviços (Docker) e
+um Postgres, todos no plano gratuito, na região `virginia`.
+
+1. Escolha a branch que vai para o ar: a `develop` (a `main` está desatualizada). Todo push nela
+   refaz o deploy do serviço que mudou (`buildFilter` por pasta).
+2. Crie a conta no [Render](https://render.com) entrando com o GitHub. O Render precisa enxergar
+   o repositório: se ele não aparecer na lista, o dono (Glauco) autoriza o app do Render no GitHub
+   ou cria o Blueprint e adiciona vocês ao *workspace*.
+3. **New → Blueprint**, escolha o repositório e a branch. O Render mostra o banco `logistica-db`
+   e os serviços `logistica-frota`, `logistica-tracking` e `logistica-despacho`.
+4. O Render pede o valor de `IDENTIDADE_M2M_CLIENT_SECRET`: cole o segredo M2M que a Identidade
+   passou por canal privado. Ele fica só no Render, nunca no Git.
+5. **Apply**. O primeiro build de cada serviço leva alguns minutos (o Maven roda dentro do Docker).
+6. Confira os endereços dos serviços no painel. Se a Frota ou o Tracking não ficaram em
+   `https://logistica-frota.onrender.com` e `https://logistica-tracking.onrender.com` (o Render
+   acrescenta um sufixo quando o nome já existe), corrija `FROTA_SERVICE_URL` e
+   `TRACKING_SERVICE_URL` em **logistica-despacho → Environment**.
+7. Teste o `/saude` dos três e rode a coleção do Postman com as URLs do Render.
+
+O que muda no Render (perfil Spring `render`, em `application-render.properties`):
+
+| Limite do plano gratuito | Como foi resolvido |
+|---|---|
+| Só 1 Postgres gratuito por conta | Os 3 serviços usam o mesmo banco, cada um no seu schema (`frota`, `tracking`, `despacho`), criado sozinho na primeira conexão |
+| Serviço gratuito não recebe tráfego da rede interna | O Despacho chama a Frota e o Tracking pelas URLs públicas |
+| A porta é definida pelo Render | `server.port=${PORT}` |
+| 512 MB de RAM e 0,1 CPU | `JAVA_TOOL_OPTIONS` ajusta a JVM; cada serviço usa perto de 230 MB |
+| Sem acesso por 15 min o serviço dorme e leva ~2 min para subir | O Despacho espera até 120 s pela Frota e pelo Tracking (`HTTP_TIMEOUT_LEITURA`); o padrão local continua 10 s |
+
+**Antes da demonstração**, acorde tudo (inclusive a Identidade, que também está no Render) e
+espere os três responderem `UP`:
+
+```bash
+for s in frota tracking despacho; do curl -s -m 180 https://logistica-$s.onrender.com/saude; echo; done
+```
+
+- **Logs (RNF-06):** aba *Logs* de cada serviço no painel; procure por `Despacho consultando API de Frota`.
+- **Resiliência:** em *logistica-frota → Settings → Suspend*, o `POST /despachos` responde 503
+  `Frota indisponível no momento`; depois *Resume*.
+- **Validade do banco:** o Postgres gratuito expira 30 dias depois de criado (depois disso o
+  Render dá 14 dias para fazer upgrade e então apaga os dados). Crie perto da apresentação.
+- **Notificações:** desligado no Render (`NOTIFICACOES_HABILITADO=false`) até a Equipe 5
+  publicar um endereço; aí basta configurar `NOTIFICACOES_SERVICE_URL` e ligar.
+
 ### Rodando um serviço fora do Docker
 
 ```bash
@@ -270,6 +320,7 @@ IS_delivery_logistica/
 ├── docs/                 # contratos OpenAPI, diagramas, requisitos, coleção do Postman
 ├── .github/              # CI e templates de PR e issue
 ├── docker-compose.yml
+├── render.yaml           # deploy no Render (Blueprint)
 ├── .env.example
 ├── CONTRIBUTING.md       # regras de branch, commit e PR
 └── README.md
