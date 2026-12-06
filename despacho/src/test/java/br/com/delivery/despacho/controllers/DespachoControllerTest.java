@@ -347,4 +347,41 @@ class DespachoControllerTest {
             .andExpect(jsonPath("$.progresso").value(0.5))
             .andExpect(jsonPath("$.etaMin").value(3));
     }
+
+    @Test
+    void entregaAtualDoEntregador() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            id, "ped-" + UUID.randomUUID(), entregadorId,
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.COLETADO,
+            Instant.now(), Instant.now(), "cliente-1"
+        );
+        when(despachoService.consultarEntregaAtual(entregadorId)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/despachos/atual").param("entregador_id", entregadorId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.status").value("coletado"));
+    }
+
+    @Test
+    void entregadorLivreNaoTemEntregaAtual() throws Exception {
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoService.consultarEntregaAtual(entregadorId)).thenThrow(
+            new BusinessException(
+                "Nenhuma entrega em andamento para este entregador", HttpStatus.NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/despachos/atual").param("entregador_id", entregadorId.toString()))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.mensagem").value("Nenhuma entrega em andamento para este entregador"));
+    }
+
+    @Test
+    void entregaAtualSemEntregadorDa400() throws Exception {
+        mockMvc.perform(get("/api/v1/despachos/atual"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.mensagem").value("Parâmetro obrigatório ausente: entregador_id"));
+    }
 }

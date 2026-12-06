@@ -1,5 +1,6 @@
 package br.com.delivery.despacho.clients;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -7,6 +8,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -24,12 +26,20 @@ public class TrackingClient {
     /** Última posição conhecida do entregador em um despacho. */
     public record Posicao(double latitude, double longitude, Instant registradoEm) {}
 
-    public TrackingClient(@Value("${services.tracking.url:http://localhost:8011}") String baseUrl) {
+    @Autowired
+    public TrackingClient(@Value("${services.tracking.url:http://localhost:8011}") String baseUrl,
+                          @Value("${services.http.timeout-conexao:3s}") Duration timeoutConexao,
+                          @Value("${services.http.timeout-leitura:10s}") Duration timeoutLeitura) {
         this.restClient = RestClient.builder()
             .baseUrl(baseUrl)
-            .requestFactory(TimeoutsHttp.fabrica())
+            .requestFactory(TimeoutsHttp.fabrica(timeoutConexao, timeoutLeitura))
             .requestInterceptor(new LogChamadasHttp("Tracking"))
             .build();
+    }
+
+    /** Com os tempos limite padrão: 3 s para conectar e 10 s para responder. */
+    public TrackingClient(String baseUrl) {
+        this(baseUrl, TimeoutsHttp.CONEXAO, TimeoutsHttp.LEITURA);
     }
 
     /**

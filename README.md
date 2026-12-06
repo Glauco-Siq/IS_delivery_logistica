@@ -60,7 +60,8 @@ Seguimos os padrões combinados com a turma:
 - Datas em ISO 8601 UTC (`2026-11-20T14:30:00Z`); dinheiro em centavos inteiros (`2590`)
 - JWT no header `Authorization: Bearer <token>`
 - Header `X-Correlation-Id` repassado em toda chamada entre serviços
-- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder) e aparece no console com o `correlationId` (RNF-06)
+- Toda chamada entre serviços tem tempo limite (no Despacho: 3 s para conectar e 10 s para responder, ajustáveis com `HTTP_TIMEOUT_CONEXAO` e `HTTP_TIMEOUT_LEITURA`) e aparece no console com o `correlationId` (RNF-06)
+- CORS: os 3 serviços aceitam chamadas do navegador vindas das origens em `CORS_ORIGENS` (separadas por vírgula; aceita padrões como `https://*.onrender.com`). O padrão é o front local, `http://localhost:5173`
 
 | HTTP | Quando usar |
 |------|-------------|
@@ -139,6 +140,7 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | GET | `/despachos/{id}` | Consulta despacho |
 | GET | `/despachos?pedido_id=` | Consulta despacho pelo pedido |
 | GET | `/despachos/rastreio?pedido_id=` | Resumo para o front: entregador, posição, progresso (0 a 1) e tempo estimado |
+| GET | `/despachos/atual?entregador_id=` | Entrega em andamento do entregador (alocado, coletado ou em rota); 404 se ele estiver livre |
 | PATCH | `/despachos/{id}/status` | Avança o status: `{"status": "coletado" \| "em_rota" \| "entregue"}` |
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
 | GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
@@ -155,6 +157,7 @@ o token) e `NOTIFICACOES_HABILITADO` (`false` desliga o envio).
 |--------|-------------|----------------------------|
 | 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
 | Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
+| Front da Logística | repositório próprio (`logistica-front`) | Telas do entregador, do acompanhamento do cliente e do admin da frota, com login pela Identidade |
 
 Para rodar junto com o Financeiro, suba o deles com os mocks e **pare o mock da Logística**, que
 também usa a porta 8010: `docker compose --profile mocks up -d --build` e depois
@@ -191,6 +194,90 @@ Cada chamada aparece nos dois lados com o mesmo `correlationId`: no Despacho com
 e na Frota como `Frota recebeu PATCH /api/v1/entregadores/{id}/status`. Para testar a resiliência,
 `docker compose stop frota`: o `POST /despachos` responde **503** `Frota indisponível no momento`
 em cerca de 3 s e o Despacho continua no ar.
+
+### Demonstração com o Postman
+
+A coleção [`docs/postman/logistica.postman_collection.json`](docs/postman/logistica.postman_collection.json)
+reproduz o fluxo da seção 10 do documento, com testes automáticos em cada requisição.
+
+1. Suba a stack (`docker compose up -d --build`) e espere o `/saude` dos 3 serviços.
+2. No Postman: **Import** → escolha o arquivo. As URLs ficam nas variáveis da coleção
+   (`frotaUrl`, `trackingUrl`, `despachoUrl`, por padrão `localhost:8010/8011/8012`).
+3. Clique com o botão direito na coleção → **Run collection** → **Run**.
+
+| Pasta | O que mostra |
+|---|---|
+| 1. Saúde | `GET /saude` dos 3 serviços |
+| 2. Fluxo da entrega | entregador na Frota → frete → despacho (Frota marca ocupado, Tracking abre o rastreio) → reenvio idempotente → coletado → em rota → posições no Tracking → tela de acompanhamento → entregue (entregador volta a disponível) |
+| 3. Cancelamento e ordem dos status | voltar status dá 409, cancelar libera o entregador, cancelar de novo dá 409 |
+| 4. Erros de validação | JSON inválido, campos ausentes, id inexistente, latitude fora da faixa, telefone repetido |
+| 5. Resiliência | só roda com um serviço parado (senão é pulada): Frota parada → 503 em ~3 s; Tracking parado → despacho criado mesmo assim |
+
+Ids, telefones e `pedidoId` são gerados a cada execução, então a coleção pode rodar várias vezes
+no mesmo banco. Cada requisição manda um `X-Correlation-Id` novo (`postman-...`), que aparece no
+console do Postman e nos logs (`docker compose logs despacho frota | grep postman-...`).
+
+Pela linha de comando, com o [newman](https://www.npmjs.com/package/newman):
+
+```bash
+npx newman run docs/postman/logistica.postman_collection.json
+```
+
+Para a pasta 5, pare o serviço antes (`docker compose stop frota`), rode só ela com
+`--folder "5. Resiliência (pare um serviço antes)"` e depois `docker compose start frota`.
+O newman lista a checagem de saúde do serviço parado como `Error`: é esperado, é ela que decide
+se a requisição roda.
+
+Para rodar contra o Render, troque as três URLs nas variáveis da coleção (ou crie um ambiente no
+Postman com `frotaUrl`, `trackingUrl` e `despachoUrl`). No newman:
+`--env-var frotaUrl=https://logistica-frota.onrender.com` (e o mesmo para as outras duas).
+
+### Deploy no Render
+
+O [`render.yaml`](render.yaml) na raiz é um *Blueprint*: cria de uma vez os 3 serviços (Docker) e
+um Postgres, todos no plano gratuito, na região `virginia`.
+
+1. Escolha a branch que vai para o ar: a `develop` (a `main` está desatualizada). Todo push nela
+   refaz o deploy do serviço que mudou (`buildFilter` por pasta).
+2. Crie a conta no [Render](https://render.com) entrando com o GitHub. O Render precisa enxergar
+   o repositório: se ele não aparecer na lista, o dono (Glauco) autoriza o app do Render no GitHub
+   ou cria o Blueprint e adiciona vocês ao *workspace*.
+3. **New → Blueprint**, escolha o repositório e a branch. O Render mostra o banco `logistica-db`
+   e os serviços `logistica-frota`, `logistica-tracking` e `logistica-despacho`.
+4. O Render pede o valor de `IDENTIDADE_M2M_CLIENT_SECRET`: cole o segredo M2M que a Identidade
+   passou por canal privado. Ele fica só no Render, nunca no Git.
+5. **Apply**. O primeiro build de cada serviço leva alguns minutos (o Maven roda dentro do Docker).
+6. Confira os endereços dos serviços no painel. Se a Frota ou o Tracking não ficaram em
+   `https://logistica-frota.onrender.com` e `https://logistica-tracking.onrender.com` (o Render
+   acrescenta um sufixo quando o nome já existe), corrija `FROTA_SERVICE_URL` e
+   `TRACKING_SERVICE_URL` em **logistica-despacho → Environment**.
+7. Teste o `/saude` dos três e rode a coleção do Postman com as URLs do Render.
+
+O que muda no Render (perfil Spring `render`, em `application-render.properties`):
+
+| Limite do plano gratuito | Como foi resolvido |
+|---|---|
+| Só 1 Postgres gratuito por conta | Os 3 serviços usam o mesmo banco, cada um no seu schema (`frota`, `tracking`, `despacho`), criado sozinho na primeira conexão |
+| Serviço gratuito não recebe tráfego da rede interna | O Despacho chama a Frota e o Tracking pelas URLs públicas |
+| O front fica em outro endereço | `CORS_ORIGENS` libera `https://logistica-front.onrender.com` nos 3 serviços (corrija se o front ganhar outro endereço) |
+| A porta é definida pelo Render | `server.port=${PORT}` |
+| 512 MB de RAM e 0,1 CPU | `JAVA_TOOL_OPTIONS` ajusta a JVM; cada serviço usa perto de 230 MB |
+| Sem acesso por 15 min o serviço dorme e leva ~2 min para subir | O Despacho espera até 120 s pela Frota e pelo Tracking (`HTTP_TIMEOUT_LEITURA`); o padrão local continua 10 s |
+
+**Antes da demonstração**, acorde tudo (inclusive a Identidade, que também está no Render) e
+espere os três responderem `UP`:
+
+```bash
+for s in frota tracking despacho; do curl -s -m 180 https://logistica-$s.onrender.com/saude; echo; done
+```
+
+- **Logs (RNF-06):** aba *Logs* de cada serviço no painel; procure por `Despacho consultando API de Frota`.
+- **Resiliência:** em *logistica-frota → Settings → Suspend*, o `POST /despachos` responde 503
+  `Frota indisponível no momento`; depois *Resume*.
+- **Validade do banco:** o Postgres gratuito expira 30 dias depois de criado (depois disso o
+  Render dá 14 dias para fazer upgrade e então apaga os dados). Crie perto da apresentação.
+- **Notificações:** desligado no Render (`NOTIFICACOES_HABILITADO=false`) até a Equipe 5
+  publicar um endereço; aí basta configurar `NOTIFICACOES_SERVICE_URL` e ligar.
 
 ### Rodando um serviço fora do Docker
 
@@ -234,9 +321,10 @@ IS_delivery_logistica/
 │   ├── src/test/java/br/com/delivery/despacho/
 │   ├── pom.xml
 │   └── Dockerfile
-├── docs/                 # contratos OpenAPI, diagramas, requisitos
+├── docs/                 # contratos OpenAPI, diagramas, requisitos, coleção do Postman
 ├── .github/              # CI e templates de PR e issue
 ├── docker-compose.yml
+├── render.yaml           # deploy no Render (Blueprint)
 ├── .env.example
 ├── CONTRIBUTING.md       # regras de branch, commit e PR
 └── README.md

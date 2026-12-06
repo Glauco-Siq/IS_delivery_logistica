@@ -1,0 +1,164 @@
+# Deploy da Logística (Equipe 4) no Render, no plano gratuito.
+# Como usar: Render > New > Blueprint > escolha este repositório e a branch. O passo a passo
+# completo está no README, seção "Deploy no Render".
+#
+# Limites do plano gratuito que moldam este arquivo:
+# - Só 1 Postgres gratuito por conta, e ele expira 30 dias depois de criado. Os 3 serviços
+#   dividem o mesmo banco, cada um no próprio schema (frota, tracking, despacho).
+# - Serviço gratuito não recebe tráfego da rede interna do Render: o Despacho chama a Frota e o
+#   Tracking pelas URLs públicas (https://...onrender.com).
+# - Serviço gratuito sem acesso por 15 minutos dorme. Com 0,1 CPU, um serviço Spring leva perto
+#   de 2 minutos para subir: por isso o Despacho espera até 120 s pela resposta da Frota e do
+#   Tracking (HTTP_TIMEOUT_LEITURA). Antes da demonstração, acorde os serviços (README).
+# - Cada serviço tem 512 MB de RAM: JAVA_TOOL_OPTIONS ajusta a JVM para caber nisso.
+
+databases:
+  - name: logistica-db
+    plan: free
+    region: virginia
+    databaseName: logistica
+    user: logistica
+    postgresMajorVersion: "16"
+    ipAllowList: [] # só os serviços do Render acessam o banco
+
+services:
+  - type: web
+    name: logistica-frota
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./frota/Dockerfile
+    dockerContext: ./frota
+    healthCheckPath: /saude
+    buildFilter:
+      paths:
+        - frota/**
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DB_HOST
+        fromDatabase:
+          name: logistica-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: logistica-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: logistica-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: logistica-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: logistica-db
+          property: password
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
+      # Igual ao docker compose: o Despacho chama a Frota sem token
+      - key: FROTA_EXIGIR_TOKEN
+        value: "false"
+      # Segredo M2M da Identidade: o Render pede o valor ao criar o Blueprint. Não coloque aqui.
+      - key: IDENTIDADE_M2M_CLIENT_SECRET
+        sync: false
+
+  - type: web
+    name: logistica-tracking
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./tracking/Dockerfile
+    dockerContext: ./tracking
+    healthCheckPath: /saude
+    buildFilter:
+      paths:
+        - tracking/**
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DB_HOST
+        fromDatabase:
+          name: logistica-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: logistica-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: logistica-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: logistica-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: logistica-db
+          property: password
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
+
+  - type: web
+    name: logistica-despacho
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./despacho/Dockerfile
+    dockerContext: ./despacho
+    healthCheckPath: /saude
+    buildFilter:
+      paths:
+        - despacho/**
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DB_HOST
+        fromDatabase:
+          name: logistica-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: logistica-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: logistica-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: logistica-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: logistica-db
+          property: password
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
+      - key: CORS_ORIGENS
+        value: https://logistica-front.onrender.com
+      # URLs públicas da Frota e do Tracking. Se o Render der outro endereço a eles (quando o
+      # nome já está em uso, ele acrescenta um sufixo), corrija aqui ou no painel do Despacho.
+      - key: FROTA_SERVICE_URL
+        value: https://logistica-frota.onrender.com
+      - key: TRACKING_SERVICE_URL
+        value: https://logistica-tracking.onrender.com
+      - key: HTTP_TIMEOUT_LEITURA
+        value: 120s
+      # Notificações (Equipe 5) ainda não tem endereço publicado; ligue quando tiver
+      - key: NOTIFICACOES_HABILITADO
+        value: "false"
+      - key: FRETE_BASE_CENTAVOS
+        value: "500"
+      - key: FRETE_POR_KM_CENTAVOS
+        value: "150"

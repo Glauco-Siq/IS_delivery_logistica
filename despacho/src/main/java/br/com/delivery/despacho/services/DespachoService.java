@@ -20,6 +20,9 @@ public interface DespachoService {
 
     DespachoResponseDTO consultarPorPedidoId(String pedidoId);
 
+    /** Entrega em andamento (alocado, coletado ou em rota) do entregador, para a tela dele no front. */
+    DespachoResponseDTO consultarEntregaAtual(UUID entregadorId);
+
     DespachoResponseDTO cancelarDespacho(UUID id);
 
     /** Avança o status (coletado, em_rota, entregue). Ao concluir, libera o entregador e avisa Notificações. */

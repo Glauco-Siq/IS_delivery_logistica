@@ -1,0 +1,2422 @@
+{
+  "info": {
+    "name": "Logística (Equipe 4) - Frota, Tracking e Despacho",
+    "description": "Demonstração da seção 10 do documento de requisitos, com testes automáticos.\n\nSuba tudo com `docker compose up -d --build` na raiz do repositório e rode a coleção no Runner (ou com newman). Cada requisição manda um X-Correlation-Id novo: procure por ele em `docker compose logs despacho frota tracking` para ver a mesma chamada passando pelos serviços.\n\nA Frota roda com FROTA_EXIGIR_TOKEN=false no compose, então as chamadas não levam token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.collectionVariables.set('correlationId', 'postman-' + pm.variables.replaceIn('{{$guid}}'));"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "console.log(pm.info.requestName + ' -> ' + pm.response.code + ' [correlationId=' + pm.collectionVariables.get('correlationId') + ']');"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "frotaUrl",
+      "value": "http://localhost:8010"
+    },
+    {
+      "key": "trackingUrl",
+      "value": "http://localhost:8011"
+    },
+    {
+      "key": "despachoUrl",
+      "value": "http://localhost:8012"
+    },
+    {
+      "key": "correlationId",
+      "value": ""
+    },
+    {
+      "key": "entregadorId",
+      "value": ""
+    },
+    {
+      "key": "telefone",
+      "value": ""
+    },
+    {
+      "key": "freteCentavos",
+      "value": ""
+    },
+    {
+      "key": "pedidoId",
+      "value": ""
+    },
+    {
+      "key": "despachoId",
+      "value": ""
+    },
+    {
+      "key": "entregadorAlocadoId",
+      "value": ""
+    },
+    {
+      "key": "entregador2Id",
+      "value": ""
+    },
+    {
+      "key": "telefone2",
+      "value": ""
+    },
+    {
+      "key": "pedido2Id",
+      "value": ""
+    },
+    {
+      "key": "despacho2Id",
+      "value": ""
+    },
+    {
+      "key": "entregador2AlocadoId",
+      "value": ""
+    },
+    {
+      "key": "telefoneRepetido",
+      "value": ""
+    },
+    {
+      "key": "pedidoResilienciaId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Saúde",
+      "description": "GET /saude dos três serviços (seção 5 do documento). Responde 200 com o banco UP, ou 503 se o banco do serviço estiver fora do ar.",
+      "item": [
+        {
+          "name": "Frota /saude",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/saude",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "saude"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Serviço e banco UP', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.servico).to.eql('frota');",
+                  "    pm.expect(corpo.status).to.eql('UP');",
+                  "    pm.expect(corpo.banco).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tracking /saude",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/saude",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "saude"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Serviço e banco UP', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.servico).to.eql('tracking');",
+                  "    pm.expect(corpo.status).to.eql('UP');",
+                  "    pm.expect(corpo.banco).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho /saude",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/saude",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "saude"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Serviço e banco UP', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.servico).to.eql('despacho');",
+                  "    pm.expect(corpo.status).to.eql('UP');",
+                  "    pm.expect(corpo.banco).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Fluxo da entrega",
+      "description": "Caminho feliz da seção 10 do documento: entregador na Frota, frete, despacho (aloca o entregador e abre o rastreio no Tracking), coletado, em rota, posições no Tracking, tela de acompanhamento e entregue (o entregador volta a ficar disponível). Rode a pasta inteira em ordem (Runner).",
+      "item": [
+        {
+          "name": "Cadastrar entregador (Frota)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{entregadorId}}\",\n  \"nome\": \"Entregador Postman\",\n  \"telefone\": \"{{telefone}}\",\n  \"veiculo\": \"moto\",\n  \"placa\": \"PST1A23\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Cadastro manual (no sistema real o entregador vem da Identidade). Gera um id e um telefone novos a cada execução, porque o telefone não pode repetir."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('entregadorId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('telefone', '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Entregador nasce disponível com o id enviado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.id).to.eql(pm.collectionVariables.get('entregadorId'));",
+                  "    pm.expect(corpo.status).to.eql('disponivel');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar entregadores disponíveis (Frota)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores?status=disponivel",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "disponivel"
+                }
+              ]
+            },
+            "description": "A mesma consulta que o Despacho faz antes de alocar."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('O entregador cadastrado está na lista', () => {",
+                  "    const ids = pm.response.json().map(e => e.id);",
+                  "    pm.expect(ids).to.include(pm.collectionVariables.get('entregadorId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Calcular frete (Despacho)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/fretes/calcular",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fretes",
+                "calcular"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "RN-04: distância em linha reta (Haversine) e frete = base + valor por km, em centavos."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Distância e frete calculados', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.distanciaMetros).to.be.above(0);",
+                  "    pm.expect(corpo.freteCentavos).to.be.above(0);",
+                  "    pm.collectionVariables.set('freteCentavos', corpo.freteCentavos);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar despacho (Despacho → Frota e Tracking)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036,\n  \"clienteId\": \"cli-postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Aloca um entregador disponível (a Frota o marca como ocupado) e avisa o Tracking. Se houver outros entregadores disponíveis, o escolhido pode ser outro: o id vem na resposta e fica em entregadorAlocadoId."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedidoId', 'ped-postman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const corpo = pm.response.json();",
+                  "pm.test('Despacho alocado com entregador', () => {",
+                  "    pm.expect(corpo.status).to.eql('alocado');",
+                  "    pm.expect(corpo.pedidoId).to.eql(pm.collectionVariables.get('pedidoId'));",
+                  "    pm.expect(corpo.entregadorId).to.be.a('string');",
+                  "});",
+                  "pm.test('Frete igual ao calculado antes', () => {",
+                  "    pm.expect(String(corpo.freteCentavos)).to.eql(String(pm.collectionVariables.get('freteCentavos')));",
+                  "});",
+                  "pm.collectionVariables.set('despachoId', corpo.id);",
+                  "pm.collectionVariables.set('entregadorAlocadoId', corpo.entregadorId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar o mesmo despacho de novo (idempotente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036,\n  \"clienteId\": \"cli-postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Reenviar o mesmo pedido (ex.: depois de um timeout) devolve o mesmo despacho, sem alocar outro entregador."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Devolve o mesmo despacho', () => {",
+                  "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('despachoId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entrega atual do entregador (Despacho)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/atual?entregador_id={{entregadorAlocadoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "atual"
+              ],
+              "query": [
+                {
+                  "key": "entregador_id",
+                  "value": "{{entregadorAlocadoId}}"
+                }
+              ]
+            },
+            "description": "O que a tela do entregador no front consulta: a entrega em andamento dele."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('É o despacho criado', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('despachoId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregador alocado está ocupado (Frota)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores/{{entregadorAlocadoId}}",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores",
+                "{{entregadorAlocadoId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status ocupado', () => pm.expect(pm.response.json().status).to.eql('ocupado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar despacho pelo id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despachoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despachoId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mesmo pedido', () => pm.expect(pm.response.json().pedidoId).to.eql(pm.collectionVariables.get('pedidoId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar despacho pelo pedido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos?pedido_id={{pedidoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ],
+              "query": [
+                {
+                  "key": "pedido_id",
+                  "value": "{{pedidoId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mesmo despacho', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('despachoId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status: coletado",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despachoId}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despachoId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"coletado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Coletado', () => pm.expect(pm.response.json().status).to.eql('coletado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status: em_rota",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despachoId}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despachoId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"em_rota\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Em rota', () => pm.expect(pm.response.json().status).to.eql('em_rota'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar posição 1 (Tracking)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{despachoId}}/localizacoes",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{despachoId}}",
+                "localizacoes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": -8.09,\n  \"longitude\": -34.885\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O app do entregador manda a posição pelo id do despacho."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Posição gravada no despacho', () => pm.expect(pm.response.json().despachoId).to.eql(pm.collectionVariables.get('despachoId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar posição 2 (Tracking)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{despachoId}}/localizacoes",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{despachoId}}",
+                "localizacoes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": -8.105,\n  \"longitude\": -34.895\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Última posição (Tracking)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{despachoId}}/localizacao",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{despachoId}}",
+                "localizacao"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('É a posição 2', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.latitude).to.eql(-8.105);",
+                  "    pm.expect(corpo.longitude).to.eql(-34.895);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Histórico de posições (Tracking)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{despachoId}}/rastreamento",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{despachoId}}",
+                "rastreamento"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Duas posições, da mais antiga para a mais nova', () => {",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.have.lengthOf(2);",
+                  "    pm.expect(lista[0].latitude).to.eql(-8.09);",
+                  "    pm.expect(lista[1].latitude).to.eql(-8.105);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acompanhamento para o front (Despacho → Frota e Tracking)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/rastreio?pedido_id={{pedidoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "rastreio"
+              ],
+              "query": [
+                {
+                  "key": "pedido_id",
+                  "value": "{{pedidoId}}"
+                }
+              ]
+            },
+            "description": "Junta o despacho, o nome do entregador (Frota) e a última posição (Tracking), com progresso e tempo estimado."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Dados da tela de acompanhamento', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.despachoId).to.eql(pm.collectionVariables.get('despachoId'));",
+                  "    pm.expect(corpo.status).to.eql('em_rota');",
+                  "    pm.expect(corpo.statusPedido).to.eql('saiu_para_entrega');",
+                  "    pm.expect(corpo.entregadorNome).to.be.a('string');",
+                  "    pm.expect(corpo.latitudeAtual).to.eql(-8.105);",
+                  "    pm.expect(corpo.progresso).to.be.within(0, 1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status: entregue",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despachoId}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despachoId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"entregue\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "RF-DES-09: ao entregar, o Despacho libera o entregador na Frota."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Entregue', () => pm.expect(pm.response.json().status).to.eql('entregue'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregador voltou a ficar disponível (Frota)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores/{{entregadorAlocadoId}}",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores",
+                "{{entregadorAlocadoId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status disponivel', () => pm.expect(pm.response.json().status).to.eql('disponivel'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregador livre não tem entrega atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/atual?entregador_id={{entregadorAlocadoId}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "atual"
+              ],
+              "query": [
+                {
+                  "key": "entregador_id",
+                  "value": "{{entregadorAlocadoId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem de erro: Nenhuma entrega em andamento', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Nenhuma entrega em andamento\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho entregue não muda mais",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despachoId}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despachoId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"em_rota\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem de erro: já concluído ou cancelado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"já concluído ou cancelado\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Cancelamento e ordem dos status",
+      "description": "O status só anda para frente (alocado → coletado → em_rota → entregue). Cancelar libera o entregador na Frota. A pasta cadastra o próprio entregador, então pode rodar sozinha.",
+      "item": [
+        {
+          "name": "Cadastrar entregador (Frota)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{entregador2Id}}\",\n  \"nome\": \"Entregador Postman 2\",\n  \"telefone\": \"{{telefone2}}\",\n  \"veiculo\": \"bicicleta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('entregador2Id', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('telefone2', '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar despacho",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedido2Id}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036,\n  \"clienteId\": \"cli-postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedido2Id', 'ped-postman-cancel-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const corpo = pm.response.json();",
+                  "pm.collectionVariables.set('despacho2Id', corpo.id);",
+                  "pm.collectionVariables.set('entregador2AlocadoId', corpo.entregadorId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status: em_rota (pode pular coletado)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despacho2Id}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despacho2Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"em_rota\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Voltar para coletado dá 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despacho2Id}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despacho2Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"coletado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem de erro: Transição inválida: em_rota -> coletado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Transição inválida: em_rota -> coletado\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despacho2Id}}/cancelar",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despacho2Id}}",
+                "cancelar"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cancelado', () => pm.expect(pm.response.json().status).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entregador liberado (Frota)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores/{{entregador2AlocadoId}}",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores",
+                "{{entregador2AlocadoId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status disponivel', () => pm.expect(pm.response.json().status).to.eql('disponivel'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar de novo dá 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{despacho2Id}}/cancelar",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{despacho2Id}}",
+                "cancelar"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem de erro: já concluído ou cancelado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"já concluído ou cancelado\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acompanhamento mostra cancelado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/rastreio?pedido_id={{pedido2Id}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "rastreio"
+              ],
+              "query": [
+                {
+                  "key": "pedido_id",
+                  "value": "{{pedido2Id}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statusPedido cancelado', () => pm.expect(pm.response.json().statusPedido).to.eql('cancelado'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Erros de validação",
+      "description": "Respostas de erro no formato {\"erro\": true, \"mensagem\": \"...\"}. Nenhuma destas requisições muda dados, exceto o cadastro de apoio do teste de telefone repetido.",
+      "item": [
+        {
+          "name": "Despacho: JSON inválido → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"ped-quebrado\",\n  \"latitudeDestino\": \n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: JSON inválido', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"JSON inválido\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: sem destino → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"ped-sem-destino\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: Destino', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Destino\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: sem origem → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"ped-sem-origem\",\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: origem', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"origem\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: status desconhecido → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{$guid}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{$guid}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"voando\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: JSON inválido', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"JSON inválido\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: cancelar pelo /status → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{$guid}}/status",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{$guid}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Para cancelar existe o PATCH /despachos/{id}/cancelar."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Mensagem de erro: /cancelar', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"/cancelar\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: id inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/{{$guid}}",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "{{$guid}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem de erro: Despacho não encontrado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Despacho não encontrado\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: pedido inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos?pedido_id=ped-que-nao-existe",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ],
+              "query": [
+                {
+                  "key": "pedido_id",
+                  "value": "ped-que-nao-existe"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem de erro: pedido informado', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"pedido informado\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Despacho: id que não é UUID → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos/123",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos",
+                "123"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: Parâmetro inválido: id', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"Parâmetro inválido: id\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tracking: latitude 95 → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{$guid}}/localizacoes",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{$guid}}",
+                "localizacoes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": 95,\n  \"longitude\": -34.9\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: latitude deve estar entre -90 e 90', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"latitude deve estar entre -90 e 90\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tracking: despacho sem posição → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{trackingUrl}}/api/v1/entregas/{{$guid}}/localizacao",
+              "host": [
+                "{{trackingUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregas",
+                "{{$guid}}",
+                "localizacao"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Frota: sem veículo → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Sem Veiculo\",\n  \"telefone\": \"81900000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem de erro: veiculo', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"veiculo\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Frota: telefone repetido → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Telefone Repetido\",\n  \"telefone\": \"{{telefoneRepetido}}\",\n  \"veiculo\": \"moto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O script antes da requisição cadastra um entregador com um telefone novo; a requisição tenta cadastrar outro com o mesmo telefone."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const telefone = '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');",
+                  "pm.collectionVariables.set('telefoneRepetido', telefone);",
+                  "pm.sendRequest({",
+                  "    url: pm.variables.get('frotaUrl') + '/api/v1/entregadores',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ nome: 'Telefone Original', telefone, veiculo: 'moto' }) }",
+                  "}, (e, r) => { if (e || r.code !== 201) { console.log('Cadastro de apoio falhou', e || r.code); } });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem de erro: telefone', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include(\"telefone\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Frota: status inválido → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores/{{$guid}}/status",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores",
+                "{{$guid}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"voando\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Resiliência (pare um serviço antes)",
+      "description": "RNF-05 e seção 7.3: um serviço fora do ar não derruba o Despacho. Estas requisições só rodam com o serviço parado; com ele no ar, são puladas (o Runner mostra como skipped).\n\nFrota: `docker compose stop frota`, envie, depois `docker compose start frota`.\nTracking: `docker compose stop tracking`, envie, depois `docker compose start tracking`.",
+      "item": [
+        {
+          "name": "Frota parada: criar despacho → 503 em poucos segundos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoResilienciaId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Antes: `docker compose stop frota`. Esperado: 503 \"Frota indisponível no momento\" em cerca de 3 s (tempo limite de conexão). Depois: `docker compose start frota`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedidoResilienciaId', 'ped-postman-frota-parada-' + Date.now());",
+                  "pm.sendRequest(pm.variables.get('frotaUrl') + '/saude', (e, r) => {",
+                  "    if (!e && r.code === 200) {",
+                  "        console.log('A Frota está no ar: requisição pulada. Rode docker compose stop frota e envie de novo.');",
+                  "        pm.execution.skipRequest();",
+                  "    }",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 503 (Frota fora do ar)', () => {",
+                  "    pm.expect(pm.response.code, 'A Frota estava no ar? Pare com docker compose stop frota').to.eql(503);",
+                  "});",
+                  "pm.test('Mensagem amigável', () => pm.expect(pm.response.json().mensagem).to.include('Frota indisponível'));",
+                  "pm.test('Responde em menos de 5 s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "{",
+                  "    if (pm.response.code === 201) {",
+                  "        // Não deixa o entregador preso como ocupado",
+                  "        pm.sendRequest({",
+                  "            url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "            method: 'PATCH'",
+                  "        }, () => {});",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tracking parado: criar despacho ainda funciona (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoResilienciaId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"latitudeDestino\": -8.1196,\n  \"longitudeDestino\": -34.9036\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Antes: `docker compose stop tracking`. Esperado: 201, porque avisar o Tracking é melhor esforço. O teste cancela o despacho em seguida para liberar o entregador. Depois: `docker compose start tracking`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedidoResilienciaId', 'ped-postman-tracking-parado-' + Date.now());",
+                  "pm.sendRequest(pm.variables.get('trackingUrl') + '/saude', (e, r) => {",
+                  "    if (!e && r.code === 200) {",
+                  "        console.log('O Tracking está no ar: requisição pulada. Rode docker compose stop tracking e envie de novo.');",
+                  "        pm.execution.skipRequest();",
+                  "    }",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Despacho alocado mesmo sem o Tracking', () => pm.expect(pm.response.json().status).to.eql('alocado'));",
+                  "{",
+                  "    if (pm.response.code === 201) {",
+                  "        // Não deixa o entregador preso como ocupado",
+                  "        pm.sendRequest({",
+                  "            url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "            method: 'PATCH'",
+                  "        }, () => {});",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
