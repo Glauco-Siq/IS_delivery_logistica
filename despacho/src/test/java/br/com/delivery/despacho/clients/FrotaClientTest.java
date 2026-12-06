@@ -7,6 +7,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
 import java.util.List;
 import java.util.UUID;
+
+import br.com.delivery.despacho.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -71,4 +73,16 @@ class FrotaClientTest {
         assertFalse(frotaClient.atualizarStatus(id, "OCUPADO"));
         server.verify();
     }
+
+    @Test
+    void deveLancar503QuandoFrotaNaoResponder() {
+        server.expect(requestTo("http://localhost:8010/api/v1/entregadores?status=DISPONIVEL"))
+            .andRespond(request -> { throw new java.io.IOException("Connection refused"); });
+
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> frotaClient.listarDisponiveis());
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
+    }
+
 }
