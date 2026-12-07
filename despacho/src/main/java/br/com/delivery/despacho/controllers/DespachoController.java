@@ -49,7 +49,8 @@ public class DespachoController {
 
     /**
      * Acompanhamento da entrega pelo id do pedido (usado pelo front).
-     * O header Authorization, se vier, é repassado para Frota e Tracking.
+     * O header Authorization, se vier, é repassado só para o Tracking (última posição, que exige
+     * token de CLIENTE, LOJA ou ADMIN). A Frota é chamada sem ele.
      */
     @GetMapping("/despachos/rastreio")
     public ResponseEntity<RastreioResponseDTO> rastrear(

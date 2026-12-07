@@ -123,15 +123,15 @@ class FrotaClientTest {
     }
 
     @Test
-    void deveBuscarONomeDoEntregadorRepassandoOToken() {
+    void deveBuscarONomeDoEntregadorSemOTokenDoUsuario() {
         UUID id = UUID.randomUUID();
         server.expect(requestTo("http://localhost:8010/api/v1/entregadores/" + id))
             .andExpect(method(HttpMethod.GET))
-            .andExpect(header("Authorization", "Bearer abc"))
+            .andExpect(headerDoesNotExist("Authorization"))
             .andRespond(withSuccess("{\"id\": \"" + id + "\", \"nome\": \"Carlos\", \"status\": \"ocupado\"}",
                 MediaType.APPLICATION_JSON));
 
-        assertEquals("Carlos", frotaClient.buscarNomeEntregador(id, "Bearer abc"));
+        assertEquals("Carlos", frotaClient.buscarNomeEntregador(id));
         server.verify();
     }
 
@@ -141,7 +141,7 @@ class FrotaClientTest {
         server.expect(requestTo("http://localhost:8010/api/v1/entregadores/" + id))
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        assertNull(frotaClient.buscarNomeEntregador(id, null));
+        assertNull(frotaClient.buscarNomeEntregador(id));
         server.verify();
     }
     @Test

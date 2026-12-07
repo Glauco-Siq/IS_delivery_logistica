@@ -2649,7 +2649,14 @@
                   "pm.test('Mesmo despacho', () => {",
                   "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
                   "    pm.expect(pm.response.json().pedidoId).to.eql(pm.collectionVariables.get('pedidoEnderecosId'));",
-                  "});"
+                  "});",
+                  "// Cancela no fim: o Despacho pega o primeiro entregador disponível, que pode ser um de verdade",
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "        method: 'PATCH'",
+                  "    }, () => {});",
+                  "}"
                 ]
               }
             }

@@ -452,7 +452,7 @@ class DespachoServiceImplTest {
         ReflectionTestUtils.setField(service, "velocidadeMediaKmh", 25.0);
         Despacho despacho = despachoParaRastreio(StatusDespacho.EM_ROTA);
         when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
-        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), "Bearer abc")).thenReturn("Carlos");
+        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId())).thenReturn("Carlos");
         // Ponto no meio do caminho entre origem e destino
         when(trackingClient.ultimaPosicao(despacho.getId(), "Bearer abc")).thenReturn(Optional.of(
             new TrackingClient.Posicao(-8.88695, -36.4893, Instant.parse("2026-12-05T20:00:00Z"))));
@@ -466,6 +466,9 @@ class DespachoServiceImplTest {
         assertTrue(r.distanciaRestanteMetros() > 800 && r.distanciaRestanteMetros() < 1000);
         // ~920 m a 25 km/h (~417 m/min) = 3 minutos
         assertEquals(3, r.etaMin());
+        // O token de quem acompanha vai para o Tracking; a Frota é chamada sem ele
+        verify(trackingClient).ultimaPosicao(despacho.getId(), "Bearer abc");
+        verify(frotaClient).buscarNomeEntregador(despacho.getEntregadorId());
     }
 
     @Test
@@ -571,6 +574,64 @@ class DespachoServiceImplTest {
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
         verifyNoInteractions(frotaClient);
+    }
+
+    @Test
+    void deveAceitarOrigemEDestinoSoPorEndereco() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(geocodingClient.buscar("Rua da Loja, 100")).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+        when(geocodingClient.buscar("Rua do Cliente, 120")).thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, "Rua da Loja, 100", null, null, "Rua do Cliente, 120", null));
+
+        assertEquals(1840, res.distanciaMetros());
+        assertEquals(-8.8829, res.latitudeOrigem());
+        assertEquals(-8.8910, res.latitudeDestino());
+    }
+
+    @Test
+    void coordenadasDeDestinoValemMaisQueOEndereco() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, -8.8829, -36.4966, null, -8.8910, -36.4820, "Rua do Cliente, 120", null));
+
+        assertEquals(-8.8910, res.latitudeDestino());
+        verifyNoInteractions(geocodingClient);
+    }
+
+    @Test
+    void semCoordenadasNemEnderecoDeDestinoDevolve400SemOcuparEntregador() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(
+            new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, null, -8.8910, null, "  ", null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("Informe as coordenadas ou o endereço de destino", ex.getMessage());
+        verifyNoInteractions(frotaClient, geocodingClient, trackingClient);
+    }
+
+    @Test
+    void freteSemOrigemDevolve400() {
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.calcularFrete(
+            new FreteRequestDTO(null, -36.4966, null, -8.8910, -36.4820, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("Informe as coordenadas ou o endereço de origem", ex.getMessage());
+        verifyNoInteractions(geocodingClient);
     }
 
     @Test

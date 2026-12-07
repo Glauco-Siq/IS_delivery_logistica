@@ -107,6 +107,10 @@ services:
       # Endereço do front da Logística (CORS). Se o Render der outro endereço a ele, corrija aqui.
       - key: CORS_ORIGENS
         value: https://logistica-front.onrender.com
+      # Rotas de posicao (/api/v1/entregas/**) exigem token validado no RBAC da Identidade:
+      # ENTREGADOR envia, CLIENTE/LOJA/ADMIN consultam. "false" so como plano B na demo.
+      - key: TRACKING_EXIGIR_TOKEN
+        value: "true"
 
   - type: web
     name: logistica-despacho

@@ -41,7 +41,8 @@ Todos os serviços validam o JWT emitido pela Autenticação (Eq. 1).
 ```
 
 **Dependências de entrada (quem nos chama):**
-- Equipe 3 (Checkout/Pedidos) → solicita cálculo de frete e despacho.
+- Equipe 3 (Checkout/Pedidos) → solicita cálculo de frete e despacho, mandando o endereço do
+  cliente (em coordenadas ou em texto).
 
 **Dependências de saída (quem chamamos):**
 - Equipe 1 (Autenticação/Autorização) → validação de token JWT e permissões.
@@ -123,14 +124,25 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 `ocupado` (o Despacho tenta o próximo), ocupar um `inativo` ou inativar quem está em entrega.
 
 ### Tracking — `:8011`
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| POST | `/rastreios` | Abre rastreio para uma entrega |
-| GET | `/rastreios/{id}` | Consulta posição atual e status |
-| POST | `/rastreios/{id}/coordenadas` | Registra nova coordenada |
-| GET | `/rastreios/{id}/historico` | Histórico de coordenadas |
-| PATCH | `/rastreios/{id}/status` | Atualiza status da entrega |
-| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+| Método | Rota | Quem pode | Descrição |
+|--------|------|-----------|-----------|
+| POST | `/rastreios` | sem token (Despacho) | Abre o rastreio quando o entregador é alocado |
+| POST | `/entregas/{despachoId}/localizacoes` | ENTREGADOR | Registra a posição do entregador (a hora é a do servidor) |
+| GET | `/entregas/{despachoId}/localizacao` | CLIENTE, LOJA, ADMIN | Última posição |
+| GET | `/entregas/{despachoId}/rastreamento` | CLIENTE, LOJA, ADMIN | Histórico de posições, da mais antiga para a mais nova |
+| GET | `/saude` | sem token | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+As rotas de `/entregas` validam o token no RBAC da Identidade (`IDENTIDADE_RBAC_URL`) e
+conferem a role: sem token → 401; role errada → 403. `TRACKING_EXIGIR_TOKEN` liga a regra:
+`true` no Render, `false` no `docker compose` (como `FROTA_EXIGIR_TOKEN` na Frota), para a
+demonstração e a coleção do Postman rodarem sem login.
+
+Quem chama com token:
+- **Front da Logística**: o entregador manda a posição com o próprio token; no acompanhamento,
+  o front manda o token de quem está logado para o Despacho.
+- **Despacho**: no `GET /despachos/rastreio`, repassa o `Authorization` que recebeu **só para o
+  Tracking** (última posição). A Frota é chamada sem ele: com o token de um CLIENTE ela
+  responderia 403 e o nome do entregador sumiria.
 
 ### Despacho — `:8012`
 | Método | Rota | Descrição |
@@ -190,6 +202,13 @@ Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, dist
   alocar outro entregador.
 - **`clienteId`**: é o que permite avisar o cliente quando a entrega é concluída (Notificações,
   Equipe 5). Sem ele a entrega funciona, mas o e-mail não sai.
+- **Geocoding**: o texto vira latitude e longitude no [Nominatim](https://nominatim.org/)
+  (OpenStreetMap), procurando só no Brasil (`GEOCODING_PAISES`, padrão `br`). Só o texto do
+  endereço sai do Despacho (nem nome, nem id do cliente, nem pedido), e o endereço e as
+  coordenadas achadas não vão para o log. O Nominatim público aceita 1 consulta por segundo: o
+  Despacho espera a vez e guarda em memória os últimos 500 endereços achados, então o frete e o
+  despacho do mesmo pedido fazem uma busca só.
+- **Distância**: em linha reta (Haversine) entre os dois pontos, não pelo trajeto nas ruas.
 
 | Status | Quando | O que Pedidos faz |
 |--------|--------|-------------------|
@@ -264,10 +283,15 @@ reproduz o fluxo da seção 10 do documento, com testes automáticos em cada req
 | 3. Cancelamento e ordem dos status | voltar status dá 409, cancelar libera o entregador, cancelar de novo dá 409 |
 | 4. Erros de validação | JSON inválido, campos ausentes, id inexistente, latitude fora da faixa, telefone repetido |
 | 5. Resiliência | só roda com um serviço parado (senão é pulada): Frota parada → 503 em ~3 s; Tracking parado → despacho criado mesmo assim |
+| 6. Contrato com Pedidos | as chamadas da Equipe 3 com endereços em texto: frete no checkout, endereço não localizado → 422, despacho na aprovação e reenvio sem duplicar (precisa de internet para o OpenStreetMap) |
 
 Ids, telefones e `pedidoId` são gerados a cada execução, então a coleção pode rodar várias vezes
 no mesmo banco. Cada requisição manda um `X-Correlation-Id` novo (`postman-...`), que aparece no
 console do Postman e nos logs (`docker compose logs despacho frota | grep postman-...`).
+
+A coleção é feita para o `docker compose`, onde Frota e Tracking aceitam chamadas sem token. No
+Render o Tracking exige token: lá as requisições de posição da pasta 2 e a de latitude fora da
+faixa da pasta 4 respondem 401. É a autenticação funcionando, não um erro.
 
 Pela linha de comando, com o [newman](https://www.npmjs.com/package/newman):
 

@@ -89,17 +89,15 @@ public class FrotaClient {
     /**
      * Nome do entregador para a tela de acompanhamento. Devolve {@code null} se a Frota
      * não encontrar o entregador ou não responder: o rastreio continua sem o nome.
+     *
+     * <p>Vai sem o token de quem pediu o rastreio, como as outras chamadas do Despacho à Frota:
+     * o token de um CLIENTE levaria 403 na Frota e o nome sumiria da tela.
      */
-    public String buscarNomeEntregador(UUID entregadorId, String authorization) {
+    public String buscarNomeEntregador(UUID entregadorId) {
         try {
             Map<String, Object> entregador = restClient.get()
                 .uri("/api/v1/entregadores/{id}", entregadorId)
                 .header("X-Correlation-Id", obterCorrelationId())
-                .headers(h -> {
-                    if (authorization != null && !authorization.isBlank()) {
-                        h.set("Authorization", authorization);
-                    }
-                })
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {});
             Object nome = entregador != null ? entregador.get("nome") : null;

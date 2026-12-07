@@ -70,6 +70,9 @@ services:
       DATASOURCE_URL: "jdbc:postgresql://tracking-db:5432/tracking"
       DATASOURCE_USERNAME: tracking
       DATASOURCE_PASSWORD: tracking
+      # Igual a Frota: no compose (demonstracao e Postman) as rotas de posicao aceitam chamada
+      # sem token. No Render fica true; aqui, TRACKING_EXIGIR_TOKEN=true no .env liga.
+      TRACKING_EXIGIR_TOKEN: ${TRACKING_EXIGIR_TOKEN:-false}
     depends_on:
       tracking-db:
         condition: service_healthy
