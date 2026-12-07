@@ -451,4 +451,17 @@ class DespachoControllerTest {
             .andExpect(jsonPath("$.erro").value(true))
             .andExpect(jsonPath("$.mensagem").value("Não foi possível localizar o endereço de destino"));
     }
+
+    @Test
+    void aceitaORestauranteIdNoLugarDoEnderecoDaLoja() throws Exception {
+        when(despachoService.calcularFrete(any())).thenReturn(new FreteResponseDTO(1840, 776));
+
+        mockMvc.perform(post("/api/v1/fretes/calcular")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"restaurante_id\": \"7\", \"enderecoDestino\": \"Rua do Cliente, 50, Garanhuns, PE\"}"))
+            .andExpect(status().isOk());
+
+        verify(despachoService).calcularFrete(argThat(dto ->
+            "7".equals(dto.restauranteId()) && dto.enderecoOrigem() == null));
+    }
 }

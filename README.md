@@ -161,7 +161,7 @@ Pedidos chama o Despacho em dois momentos. Não precisa de token. Em produção 
 ```http
 POST /api/v1/fretes/calcular
 {
-  "enderecoOrigem": "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE",
+  "restauranteId": "7",
   "enderecoDestino": "Rua Dom José, 100, Centro, Garanhuns, PE"
 }
 ```
@@ -175,17 +175,20 @@ POST /api/v1/despachos
 {
   "pedidoId": "PED-123",
   "clienteId": "<sub do token do cliente>",
-  "enderecoOrigem": "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE",
+  "restauranteId": "7",
   "enderecoDestino": "Rua Dom José, 100, Centro, Garanhuns, PE"
 }
 ```
 
 Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, distância e frete.
 
-- **Endereço**: texto com rua, número, bairro, cidade e UF, **sem complemento**. Cada ponto
-  também pode ir por coordenadas (`latitudeOrigem`/`longitudeOrigem`,
-  `latitudeDestino`/`longitudeDestino`); se vierem os dois, valem as coordenadas. Os nomes em
-  snake_case (`pedido_id`, `cliente_id`, `endereco_origem`, `endereco_destino`) também são aceitos.
+- **Loja (origem)**: como combinado com Pedidos, basta o `restauranteId`. O Despacho busca no
+  Catálogo (Equipe 2) onde fica o restaurante (coordenadas ou endereço). Ainda dá para mandar
+  `enderecoOrigem` ou as coordenadas; nesse caso o Catálogo não é consultado.
+- **Cliente (destino)**: texto com rua, número, bairro, cidade e UF, **sem complemento**, ou
+  coordenadas (`latitudeDestino`/`longitudeDestino`); se vierem os dois, valem as coordenadas.
+- Os nomes em snake_case (`pedido_id`, `cliente_id`, `restaurante_id`, `endereco_origem`,
+  `endereco_destino`) também são aceitos.
 - **Idempotência**: mandar de novo o mesmo `pedidoId` devolve o despacho que já existe, sem
   alocar outro entregador.
 - **`clienteId`**: é o que permite avisar o cliente quando a entrega é concluída (Notificações,
@@ -195,12 +198,19 @@ Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, dist
 |--------|--------|-------------------|
 | 400 | Faltou o `pedidoId`, ou um ponto sem coordenadas nem endereço | Corrigir a chamada |
 | 422 | `Não foi possível localizar o endereço de origem/destino` | Pedir para o cliente (ou a loja) corrigir o endereço |
+| 422 | `Restaurante não encontrado no Catálogo` ou `O Catálogo não informou o endereço do restaurante` | Conferir o `restauranteId` / avisar o Catálogo |
 | 422 | `Nenhum entregador disponível no momento` | Tentar de novo depois |
-| 503 | A Frota não respondeu | Tentar de novo depois; nada foi gravado |
+| 503 | A Frota ou o Catálogo não responderam | Tentar de novo depois; nada foi gravado |
 
-Em aberto com a Equipe 3: se o endereço da loja vem no pedido ou se a Logística busca no
-Catálogo, e em que momento exato o despacho é chamado (pagamento aprovado?). Enquanto isso, o
-Despacho aceita o endereço da loja no próprio pedido.
+A rota do Catálogo ainda não foi publicada pela Equipe 2. Por enquanto o Despacho chama
+`GET {CATALOGO_SERVICE_URL}/api/restaurantes/{id}` (padrão `http://localhost:8005`) e lê
+`latitude`/`longitude` ou `endereco` (texto, ou objeto com `logradouro`/`rua`, `numero`, `bairro`,
+`cidade`, `uf`). Quando o contrato sair, basta ajustar `CATALOGO_SERVICE_URL` e
+`CATALOGO_ROTA_RESTAURANTE` (ex.: `/v1/restaurantes/{id}`) e, se os nomes dos campos forem outros, a
+classe `CatalogoClient`.
+
+Em aberto com a Equipe 3: em que momento exato o despacho é chamado (quando o pedido vira `pago`?)
+e de onde vem o endereço de entrega do cliente, que hoje não existe no pedido nem no checkout.
 
 ### Integração com as outras equipes
 

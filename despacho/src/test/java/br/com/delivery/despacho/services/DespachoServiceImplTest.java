@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import br.com.delivery.despacho.clients.CatalogoClient;
+import br.com.delivery.despacho.clients.CatalogoClient.LocalRestaurante;
 import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
 import br.com.delivery.despacho.clients.GeocodingClient;
@@ -50,6 +52,9 @@ class DespachoServiceImplTest {
 
     @Mock
     private GeocodingClient geocodingClient;
+
+    @Mock
+    private CatalogoClient catalogoClient;
 
     @InjectMocks
     private DespachoServiceImpl service;
@@ -714,5 +719,92 @@ class DespachoServiceImplTest {
 
         assertEquals(existente.getId(), res.id());
         verifyNoInteractions(geocodingClient, frotaClient);
+    }
+
+    // ---------- Endereço da loja vindo do Catálogo (combinado com Pedidos) ----------
+
+    private String mockarAlocacao(String pedidoId) {
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+        return pedidoId;
+    }
+
+    @Test
+    void origemPeloRestauranteIdUsaAsCoordenadasDoCatalogo() {
+        String pedidoId = mockarAlocacao("ped-" + UUID.randomUUID());
+        when(catalogoClient.buscarLocal("7")).thenReturn(Optional.of(new LocalRestaurante(-8.8829, -36.4966, null)));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, null, -8.8910, -36.4820, null, "cliente-1", "7"));
+
+        assertEquals(-8.8829, res.latitudeOrigem());
+        assertEquals(1840, res.distanciaMetros());
+        verifyNoInteractions(geocodingClient);
+    }
+
+    @Test
+    void origemPeloRestauranteIdGeocodificaOEnderecoDoCatalogo() {
+        String pedidoId = mockarAlocacao("ped-" + UUID.randomUUID());
+        when(catalogoClient.buscarLocal("7")).thenReturn(Optional.of(
+            new LocalRestaurante(null, null, "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE")));
+        when(geocodingClient.buscar("Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE"))
+            .thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, null, -8.8910, -36.4820, null, "cliente-1", "7"));
+
+        assertEquals(-36.4966, res.longitudeOrigem());
+        assertEquals(776, res.freteCentavos());
+    }
+
+    @Test
+    void restauranteDesconhecidoNoCatalogoDevolve422SemOcuparEntregador() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(catalogoClient.buscarLocal("999")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, null, -8.8910, -36.4820, null, "cliente-1", "999")));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        assertEquals("Restaurante não encontrado no Catálogo", ex.getMessage());
+        verifyNoInteractions(frotaClient);
+    }
+
+    @Test
+    void catalogoSemEnderecoDoRestauranteDevolve422() {
+        when(catalogoClient.buscarLocal("7")).thenReturn(Optional.of(new LocalRestaurante(null, null, null)));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.calcularFrete(
+            new FreteRequestDTO(null, null, null, -8.8910, -36.4820, null, "7")));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        assertEquals("O Catálogo não informou o endereço do restaurante", ex.getMessage());
+    }
+
+    @Test
+    void enderecoDaLojaNoPedidoTemPrioridadeSobreOCatalogo() {
+        when(geocodingClient.buscar("Rua da Loja, 1")).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+
+        FreteResponseDTO res = service.calcularFrete(
+            new FreteRequestDTO(null, null, "Rua da Loja, 1", -8.8910, -36.4820, null, "7"));
+
+        assertEquals(1840, res.distanciaMetros());
+        verifyNoInteractions(catalogoClient);
+    }
+
+    @Test
+    void fretePeloRestauranteIdNoCheckout() {
+        when(catalogoClient.buscarLocal("7")).thenReturn(Optional.of(new LocalRestaurante(-8.8829, -36.4966, null)));
+        when(geocodingClient.buscar("Rua do Cliente, 50, Garanhuns, PE")).thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
+
+        FreteResponseDTO res = service.calcularFrete(
+            new FreteRequestDTO(null, null, null, null, null, "Rua do Cliente, 50, Garanhuns, PE", "7"));
+
+        assertEquals(1840, res.distanciaMetros());
+        assertEquals(776, res.freteCentavos());
     }
 }
