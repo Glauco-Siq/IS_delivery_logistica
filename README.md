@@ -124,14 +124,25 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 `ocupado` (o Despacho tenta o próximo), ocupar um `inativo` ou inativar quem está em entrega.
 
 ### Tracking — `:8011`
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| POST | `/rastreios` | Abre rastreio para uma entrega |
-| GET | `/rastreios/{id}` | Consulta posição atual e status |
-| POST | `/rastreios/{id}/coordenadas` | Registra nova coordenada |
-| GET | `/rastreios/{id}/historico` | Histórico de coordenadas |
-| PATCH | `/rastreios/{id}/status` | Atualiza status da entrega |
-| GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+| Método | Rota | Quem pode | Descrição |
+|--------|------|-----------|-----------|
+| POST | `/rastreios` | sem token (Despacho) | Abre o rastreio quando o entregador é alocado |
+| POST | `/entregas/{despachoId}/localizacoes` | ENTREGADOR | Registra a posição do entregador (a hora é a do servidor) |
+| GET | `/entregas/{despachoId}/localizacao` | CLIENTE, LOJA, ADMIN | Última posição |
+| GET | `/entregas/{despachoId}/rastreamento` | CLIENTE, LOJA, ADMIN | Histórico de posições, da mais antiga para a mais nova |
+| GET | `/saude` | sem token | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
+
+As rotas de `/entregas` validam o token no RBAC da Identidade (`IDENTIDADE_RBAC_URL`) e
+conferem a role: sem token → 401; role errada → 403. `TRACKING_EXIGIR_TOKEN` liga a regra:
+`true` no Render, `false` no `docker compose` (como `FROTA_EXIGIR_TOKEN` na Frota), para a
+demonstração e a coleção do Postman rodarem sem login.
+
+Quem chama com token:
+- **Front da Logística**: o entregador manda a posição com o próprio token; no acompanhamento,
+  o front manda o token de quem está logado para o Despacho.
+- **Despacho**: no `GET /despachos/rastreio`, repassa o `Authorization` que recebeu **só para o
+  Tracking** (última posição). A Frota é chamada sem ele: com o token de um CLIENTE ela
+  responderia 403 e o nome do entregador sumiria.
 
 ### Despacho — `:8012`
 | Método | Rota | Descrição |
@@ -277,6 +288,10 @@ reproduz o fluxo da seção 10 do documento, com testes automáticos em cada req
 Ids, telefones e `pedidoId` são gerados a cada execução, então a coleção pode rodar várias vezes
 no mesmo banco. Cada requisição manda um `X-Correlation-Id` novo (`postman-...`), que aparece no
 console do Postman e nos logs (`docker compose logs despacho frota | grep postman-...`).
+
+A coleção é feita para o `docker compose`, onde Frota e Tracking aceitam chamadas sem token. No
+Render o Tracking exige token: lá as requisições de posição da pasta 2 e a de latitude fora da
+faixa da pasta 4 respondem 401. É a autenticação funcionando, não um erro.
 
 Pela linha de comando, com o [newman](https://www.npmjs.com/package/newman):
 

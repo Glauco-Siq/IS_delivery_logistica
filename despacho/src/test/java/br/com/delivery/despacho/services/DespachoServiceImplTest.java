@@ -452,7 +452,7 @@ class DespachoServiceImplTest {
         ReflectionTestUtils.setField(service, "velocidadeMediaKmh", 25.0);
         Despacho despacho = despachoParaRastreio(StatusDespacho.EM_ROTA);
         when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
-        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), "Bearer abc")).thenReturn("Carlos");
+        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId())).thenReturn("Carlos");
         // Ponto no meio do caminho entre origem e destino
         when(trackingClient.ultimaPosicao(despacho.getId(), "Bearer abc")).thenReturn(Optional.of(
             new TrackingClient.Posicao(-8.88695, -36.4893, Instant.parse("2026-12-05T20:00:00Z"))));
@@ -466,6 +466,9 @@ class DespachoServiceImplTest {
         assertTrue(r.distanciaRestanteMetros() > 800 && r.distanciaRestanteMetros() < 1000);
         // ~920 m a 25 km/h (~417 m/min) = 3 minutos
         assertEquals(3, r.etaMin());
+        // O token de quem acompanha vai para o Tracking; a Frota é chamada sem ele
+        verify(trackingClient).ultimaPosicao(despacho.getId(), "Bearer abc");
+        verify(frotaClient).buscarNomeEntregador(despacho.getEntregadorId());
     }
 
     @Test

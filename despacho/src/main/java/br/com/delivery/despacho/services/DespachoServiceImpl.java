@@ -220,7 +220,8 @@ public class DespachoServiceImpl implements DespachoService{
         StatusDespacho status = despacho.getStatus();
         int total = despacho.getDistanciaMetros() != null ? despacho.getDistanciaMetros() : 0;
 
-        String nome = frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), authorization);
+        // O token de quem acompanha vai só para o Tracking, que exige CLIENTE, LOJA ou ADMIN
+        String nome = frotaClient.buscarNomeEntregador(despacho.getEntregadorId());
 
         boolean emAndamento = status == StatusDespacho.ALOCADO
             || status == StatusDespacho.COLETADO
