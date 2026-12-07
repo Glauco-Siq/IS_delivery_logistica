@@ -11,9 +11,15 @@ Este repositório concentra **3 microsserviços independentes**, cada um com seu
 | Item | Link |
 |------|------|
 | Documento de requisitos, integração e diagrama de interação | [Google Docs](https://docs.google.com/document/d/1cTmyvEhYWWtLpTlg_qPy8_X4fBsfC15etOM6hV-Cf4g/edit?usp=drivesdk) |
-| Swagger — Frota | http://localhost:8010/swagger-ui.html |
-| Swagger — Tracking | http://localhost:8011/swagger-ui.html |
-| Swagger — Despacho | http://localhost:8012/swagger-ui.html |
+| Repositório | https://github.com/Glauco-Siq/IS_delivery_logistica |
+| **Swagger — Despacho** (o que as outras equipes chamam) | https://logistica-despacho.onrender.com/swagger-ui.html (local: http://localhost:8012/swagger-ui.html) |
+| Swagger — Frota | https://logistica-frota.onrender.com/swagger-ui.html (local: http://localhost:8010/swagger-ui.html) |
+| Swagger — Tracking | https://logistica-tracking.onrender.com/swagger-ui.html (local: http://localhost:8011/swagger-ui.html) |
+| Front da Logística | https://logistica-front.onrender.com |
+
+As outras equipes só precisam chamar o **Despacho**: o Swagger dele separa as rotas por quem chama
+(Pedidos, fronts e uso interno), com exemplos de corpo e as respostas de erro. No Render os serviços
+dormem quando ficam parados: a primeira chamada pode levar até 1 minuto.
 
 ---
 
