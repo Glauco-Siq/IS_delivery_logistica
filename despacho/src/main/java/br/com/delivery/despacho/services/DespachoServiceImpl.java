@@ -216,7 +216,10 @@ public class DespachoServiceImpl implements DespachoService{
         StatusDespacho status = despacho.getStatus();
         int total = despacho.getDistanciaMetros() != null ? despacho.getDistanciaMetros() : 0;
 
-        String nome = frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), authorization);
+        // O token de quem acompanha (CLIENTE/LOJA) NAO vai para a Frota: la o cadastro do entregador
+        // so e liberado para ADMIN ou o proprio entregador, e o nome sumiria do rastreio (403).
+        // A Frota aceita o Despacho sem token (FROTA_EXIGIR_TOKEN=false). O token segue so para o Tracking.
+        String nome = frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), null);
 
         boolean emAndamento = status == StatusDespacho.ALOCADO
             || status == StatusDespacho.COLETADO

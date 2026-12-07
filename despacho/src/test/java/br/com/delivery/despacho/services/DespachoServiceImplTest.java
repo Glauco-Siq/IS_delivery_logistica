@@ -452,7 +452,8 @@ class DespachoServiceImplTest {
         ReflectionTestUtils.setField(service, "velocidadeMediaKmh", 25.0);
         Despacho despacho = despachoParaRastreio(StatusDespacho.EM_ROTA);
         when(despachoRepository.findByPedidoId("ped-1")).thenReturn(Optional.of(despacho));
-        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), "Bearer abc")).thenReturn("Carlos");
+        // O token do cliente vai so para o Tracking; a Frota e chamada sem token
+        when(frotaClient.buscarNomeEntregador(despacho.getEntregadorId(), null)).thenReturn("Carlos");
         // Ponto no meio do caminho entre origem e destino
         when(trackingClient.ultimaPosicao(despacho.getId(), "Bearer abc")).thenReturn(Optional.of(
             new TrackingClient.Posicao(-8.88695, -36.4893, Instant.parse("2026-12-05T20:00:00Z"))));
