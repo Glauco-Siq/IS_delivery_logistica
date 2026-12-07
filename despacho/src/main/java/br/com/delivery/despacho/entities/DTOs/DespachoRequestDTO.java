@@ -1,6 +1,7 @@
 package br.com.delivery.despacho.entities.DTOs;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -19,19 +20,29 @@ import jakarta.validation.constraints.Size;
  * Os nomes em snake_case (pedido_id, cliente_id, endereco_origem, endereco_destino, restaurante_id)
  * também são aceitos.
  */
+@Schema(description = "Pedido aprovado. Loja: restauranteId, endereço ou coordenadas. Cliente: endereço ou coordenadas.")
 public record DespachoRequestDTO(
+    @Schema(description = "id do pedido em Pedidos (texto, UUID ou não). Chave de idempotência", example = "PED-123", maxLength = 128, requiredMode = Schema.RequiredMode.REQUIRED)
     @JsonAlias("pedido_id")
     @NotBlank @Size(max = 128) String pedidoId,
+    @Schema(description = "Latitude da loja (opcional)", example = "-8.8828")
     Double latitudeOrigem,
+    @Schema(description = "Longitude da loja (opcional)", example = "-36.4969")
     Double longitudeOrigem,
+    @Schema(description = "Endereço da loja, se não vier restauranteId nem coordenadas", example = "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE", maxLength = 300)
     @JsonAlias("endereco_origem")
     @Size(max = 300) String enderecoOrigem,
+    @Schema(description = "Latitude do cliente (opcional; se vier, vale mais que o endereço)", example = "-8.8950")
     Double latitudeDestino,
+    @Schema(description = "Longitude do cliente (opcional)", example = "-36.4880")
     Double longitudeDestino,
+    @Schema(description = "Endereço do cliente: rua, número, bairro, cidade e UF, sem complemento", example = "Rua Dom José, 100, Centro, Garanhuns, PE", maxLength = 300)
     @JsonAlias("endereco_destino")
     @Size(max = 300) String enderecoDestino,
+    @Schema(description = "sub do token do cliente (Identidade). Sem ele, o cliente não é avisado quando a entrega termina", example = "<sub do token do cliente>", maxLength = 128)
     @JsonAlias("cliente_id")
     @Size(max = 128) String clienteId,
+    @Schema(description = "id do restaurante no Catálogo (Equipe 2): o Despacho busca lá o endereço da loja", example = "7", maxLength = 64)
     @JsonAlias("restaurante_id")
     @Size(max = 64) String restauranteId
 ) {

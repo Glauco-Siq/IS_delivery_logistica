@@ -99,6 +99,9 @@ services:
     container_name: despacho
     ports:
       - "8012:8012"
+    # Deixa o Despacho achar servicos rodando fora do compose (ex.: o Catalogo na porta 8004)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       DATASOURCE_URL: "jdbc:postgresql://despacho-db:5432/despacho"
       DATASOURCE_USERNAME: despacho
@@ -106,6 +109,10 @@ services:
       # Dentro da rede do compose os servicos se acham pelo nome
       FROTA_SERVICE_URL: http://frota:8010
       TRACKING_SERVICE_URL: http://tracking:8011
+      # Catalogo (Equipe 2): onde fica a loja quando Pedidos manda so o restauranteId. O Catalogo
+      # nao sobe neste compose, entao o padrao e o staging. Com ele rodando na sua maquina:
+      # CATALOGO_SERVICE_URL=http://host.docker.internal:8004 no .env
+      CATALOGO_SERVICE_URL: ${CATALOGO_SERVICE_URL:-https://catalogo-restaurantes.onrender.com}
       # Frete (RN-04): valor base + valor por km, em centavos
       FRETE_BASE_CENTAVOS: ${FRETE_BASE_CENTAVOS:-500}
       FRETE_POR_KM_CENTAVOS: ${FRETE_POR_KM_CENTAVOS:-150}

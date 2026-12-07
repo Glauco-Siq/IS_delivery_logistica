@@ -157,6 +157,10 @@ services:
         value: https://logistica-frota.onrender.com
       - key: TRACKING_SERVICE_URL
         value: https://logistica-tracking.onrender.com
+      # Catálogo (Equipe 2), serviço de Restaurantes: onde fica a loja quando Pedidos manda só o
+      # restauranteId. Sem isto o Despacho procura em localhost:8004 e responde 503.
+      - key: CATALOGO_SERVICE_URL
+        value: https://catalogo-restaurantes.onrender.com
       - key: HTTP_TIMEOUT_LEITURA
         value: 120s
       # Notificações (Equipe 5) ainda não tem endereço publicado; ligue quando tiver

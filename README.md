@@ -11,9 +11,15 @@ Este repositório concentra **3 microsserviços independentes**, cada um com seu
 | Item | Link |
 |------|------|
 | Documento de requisitos, integração e diagrama de interação | [Google Docs](https://docs.google.com/document/d/1cTmyvEhYWWtLpTlg_qPy8_X4fBsfC15etOM6hV-Cf4g/edit?usp=drivesdk) |
-| Swagger — Frota | http://localhost:8010/swagger-ui.html |
-| Swagger — Tracking | http://localhost:8011/swagger-ui.html |
-| Swagger — Despacho | http://localhost:8012/swagger-ui.html |
+| Repositório | https://github.com/Glauco-Siq/IS_delivery_logistica |
+| **Swagger — Despacho** (o que as outras equipes chamam) | https://logistica-despacho.onrender.com/swagger-ui.html (local: http://localhost:8012/swagger-ui.html) |
+| Swagger — Frota | https://logistica-frota.onrender.com/swagger-ui.html (local: http://localhost:8010/swagger-ui.html) |
+| Swagger — Tracking | https://logistica-tracking.onrender.com/swagger-ui.html (local: http://localhost:8011/swagger-ui.html) |
+| Front da Logística | https://logistica-front.onrender.com |
+
+As outras equipes só precisam chamar o **Despacho**: o Swagger dele separa as rotas por quem chama
+(Pedidos, fronts e uso interno), com exemplos de corpo e as respostas de erro. No Render os serviços
+dormem quando ficam parados: a primeira chamada pode levar até 1 minuto.
 
 ---
 
@@ -224,8 +230,11 @@ Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, dist
 O Despacho consulta o serviço de **Restaurantes** do Catálogo
 ([CatalogosDelivery](https://github.com/MarcusV4/CatalogosDelivery)): `GET /api/restaurantes/{id}`,
 público (sem token). O endereço vem nos campos `logradouro`, `numero`, `bairro`, `cidade` e `estado`
-e vai para o geocoding (sem complemento e sem CEP). URL em `CATALOGO_SERVICE_URL`: local
-`http://localhost:8004`, staging `https://catalogo-restaurantes.onrender.com`.
+e vai para o geocoding (sem complemento e sem CEP). URL em `CATALOGO_SERVICE_URL`: o Despacho
+rodando direto na máquina usa `http://localhost:8004`; o `docker-compose.yml` e o `render.yaml`
+apontam para o staging, `https://catalogo-restaurantes.onrender.com`. Com o Catálogo rodando na
+sua máquina, ponha `CATALOGO_SERVICE_URL=http://host.docker.internal:8004` no `.env`. Sem um
+Catálogo acessível, pedido que vem só com `restauranteId` recebe 503.
 
 Em aberto com a Equipe 3: em que momento exato o despacho é chamado (quando o pedido vira `pago`?)
 e de onde vem o endereço de entrega do cliente, que hoje não existe no pedido nem no checkout.
