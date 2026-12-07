@@ -454,4 +454,71 @@ class DespachoControllerTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.mensagem").value("Parâmetro obrigatório ausente: entregador_id"));
     }
+
+    @Test
+    void freteAceitaEnderecosEmTextoNoCorpo() throws Exception {
+        when(despachoService.calcularFrete(any())).thenReturn(new FreteResponseDTO(1840, 776));
+
+        String body = """
+            {
+              "enderecoOrigem": "Rua da Loja, 100, Centro, Garanhuns, PE",
+              "endereco_destino": "Rua do Cliente, 50, Heliopolis, Garanhuns, PE"
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/fretes/calcular")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.freteCentavos").value(776));
+
+        verify(despachoService).calcularFrete(argThat(dto ->
+            "Rua da Loja, 100, Centro, Garanhuns, PE".equals(dto.enderecoOrigem())
+                && "Rua do Cliente, 50, Heliopolis, Garanhuns, PE".equals(dto.enderecoDestino())
+                && dto.latitudeDestino() == null));
+    }
+
+    @Test
+    void despachoAceitaEnderecosEmTextoNoCorpo() throws Exception {
+        DespachoResponseDTO response = new DespachoResponseDTO(
+            UUID.randomUUID(), "PED-1", UUID.randomUUID(),
+            -8.8829, -36.4966, -8.8910, -36.4820,
+            1840, 776, StatusDespacho.ALOCADO,
+            Instant.now(), Instant.now(), "cliente-1"
+        );
+        when(despachoService.alocarDespacho(any())).thenReturn(response);
+
+        String body = """
+            {
+              "pedidoId": "PED-1",
+              "clienteId": "cliente-1",
+              "enderecoOrigem": "Rua da Loja, 100, Centro, Garanhuns, PE",
+              "enderecoDestino": "Rua do Cliente, 50, Heliopolis, Garanhuns, PE"
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/despachos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("alocado"));
+
+        verify(despachoService).alocarDespacho(argThat(dto ->
+            "PED-1".equals(dto.pedidoId())
+                && "Rua do Cliente, 50, Heliopolis, Garanhuns, PE".equals(dto.enderecoDestino())
+                && dto.latitudeDestino() == null));
+    }
+
+    @Test
+    void enderecoNaoLocalizadoDevolve422ComAMensagem() throws Exception {
+        when(despachoService.calcularFrete(any()))
+            .thenThrow(new BusinessException("Não foi possível localizar o endereço de destino", HttpStatus.UNPROCESSABLE_ENTITY));
+
+        mockMvc.perform(post("/api/v1/fretes/calcular")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enderecoOrigem\": \"Rua A, 1\", \"enderecoDestino\": \"Rua que nao existe\"}"))
+            .andExpect(status().is(422))
+            .andExpect(jsonPath("$.erro").value(true))
+            .andExpect(jsonPath("$.mensagem").value("Não foi possível localizar o endereço de destino"));
+    }
 }

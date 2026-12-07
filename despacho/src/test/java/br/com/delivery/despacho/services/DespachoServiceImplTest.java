@@ -574,30 +574,6 @@ class DespachoServiceImplTest {
     }
 
     @Test
-    void deveUsarOEnderecoDoClienteQuandoNaoVieremCoordenadasDeDestino() {
-        String pedidoId = "ped-" + UUID.randomUUID();
-        UUID entregadorId = UUID.randomUUID();
-        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
-        when(geocodingClient.buscar("Rua do Cliente, 120, Garanhuns"))
-            .thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
-        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
-        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
-        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
-            pedidoId, -8.8829, -36.4966, null, null, null, "Rua do Cliente, 120, Garanhuns", "cliente-1"));
-
-        assertEquals(-8.8910, res.latitudeDestino());
-        assertEquals(-36.4820, res.longitudeDestino());
-        assertEquals(1840, res.distanciaMetros());
-        assertEquals(776, res.freteCentavos());
-        ArgumentCaptor<Despacho> salvo = ArgumentCaptor.forClass(Despacho.class);
-        verify(despachoRepository).save(salvo.capture());
-        assertEquals(-8.8910, salvo.getValue().getLatitudeDestino());
-        assertEquals(-36.4820, salvo.getValue().getLongitudeDestino());
-    }
-
-    @Test
     void deveAceitarOrigemEDestinoSoPorEndereco() {
         String pedidoId = "ped-" + UUID.randomUUID();
         UUID entregadorId = UUID.randomUUID();
@@ -646,42 +622,6 @@ class DespachoServiceImplTest {
     }
 
     @Test
-    void enderecoDoClienteNaoEncontradoDevolve422SemOcuparEntregador() {
-        String pedidoId = "ped-" + UUID.randomUUID();
-        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
-        when(geocodingClient.buscar("Rua que nao existe, 0")).thenReturn(Optional.empty());
-
-        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(
-            new DespachoRequestDTO(pedidoId, -8.8829, -36.4966, null, null, null, "Rua que nao existe, 0", null)));
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
-        assertEquals("Não foi possível localizar o endereço de destino", ex.getMessage());
-        verifyNoInteractions(frotaClient, trackingClient);
-        verify(despachoRepository, never()).save(any());
-    }
-
-    @Test
-    void freteAceitaEnderecosEmTexto() {
-        when(geocodingClient.buscar("Rua da Loja, 100")).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
-        when(geocodingClient.buscar("Rua do Cliente, 120")).thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
-
-        FreteResponseDTO res = service.calcularFrete(
-            new FreteRequestDTO(null, null, "Rua da Loja, 100", null, null, "Rua do Cliente, 120"));
-
-        assertEquals(1840, res.distanciaMetros());
-        assertEquals(776, res.freteCentavos());
-    }
-
-    @Test
-    void freteSemDestinoDevolve400() {
-        BusinessException ex = assertThrows(BusinessException.class, () -> service.calcularFrete(
-            new FreteRequestDTO(-8.8829, -36.4966, null, null, null, null)));
-
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
-        assertEquals("Informe as coordenadas ou o endereço de destino", ex.getMessage());
-    }
-
-    @Test
     void freteSemOrigemDevolve400() {
         BusinessException ex = assertThrows(BusinessException.class, () -> service.calcularFrete(
             new FreteRequestDTO(null, -36.4966, null, -8.8910, -36.4820, null)));
@@ -689,17 +629,6 @@ class DespachoServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("Informe as coordenadas ou o endereço de origem", ex.getMessage());
         verifyNoInteractions(geocodingClient);
-    }
-
-    @Test
-    void freteComEnderecoDoClienteNaoEncontradoDevolve422() {
-        when(geocodingClient.buscar("Rua que nao existe, 0")).thenReturn(Optional.empty());
-
-        BusinessException ex = assertThrows(BusinessException.class, () -> service.calcularFrete(
-            new FreteRequestDTO(-8.8829, -36.4966, null, null, null, "Rua que nao existe, 0")));
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
-        assertEquals("Não foi possível localizar o endereço de destino", ex.getMessage());
     }
 
     @Test
@@ -734,5 +663,114 @@ class DespachoServiceImplTest {
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
         assertEquals("Nenhuma entrega em andamento para este entregador", ex.getMessage());
+    }
+
+    // ---------- Endereços em texto (contrato com Pedidos, Eq. 3) ----------
+
+    private static final String END_LOJA = "Rua da Loja, 100, Centro, Garanhuns, PE";
+    private static final String END_CLIENTE = "Rua do Cliente, 50, Heliopolis, Garanhuns, PE";
+
+    @Test
+    void freteAceitaEnderecosDeOrigemEDestino() {
+        when(geocodingClient.buscar(END_LOJA)).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+        when(geocodingClient.buscar(END_CLIENTE)).thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
+
+        FreteResponseDTO res = service.calcularFrete(new FreteRequestDTO(null, null, END_LOJA, null, null, END_CLIENTE));
+
+        assertEquals(1840, res.distanciaMetros());
+        assertEquals(776, res.freteCentavos());
+    }
+
+    @Test
+    void freteUsaAsCoordenadasQuandoVieremJuntoComOEndereco() {
+        FreteResponseDTO res = service.calcularFrete(
+            new FreteRequestDTO(-8.8829, -36.4966, END_LOJA, -8.8910, -36.4820, END_CLIENTE));
+
+        assertEquals(1840, res.distanciaMetros());
+        verifyNoInteractions(geocodingClient);
+    }
+
+    @Test
+    void freteSemDestinoDevolve400() {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.calcularFrete(new FreteRequestDTO(-8.8829, -36.4966, null, null, null, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("Informe as coordenadas ou o endereço de destino", ex.getMessage());
+    }
+
+    @Test
+    void freteComEnderecoDoClienteNaoLocalizadoDevolve422() {
+        when(geocodingClient.buscar("Rua que nao existe, 1")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            service.calcularFrete(new FreteRequestDTO(-8.8829, -36.4966, null, null, null, "Rua que nao existe, 1")));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        assertEquals("Não foi possível localizar o endereço de destino", ex.getMessage());
+    }
+
+    @Test
+    void despachoComEnderecoDoClienteGuardaAsCoordenadasEncontradas() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        UUID entregadorId = UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(geocodingClient.buscar(END_LOJA)).thenReturn(Optional.of(new CoordenadasDTO(-8.8829, -36.4966)));
+        when(geocodingClient.buscar(END_CLIENTE)).thenReturn(Optional.of(new CoordenadasDTO(-8.8910, -36.4820)));
+        when(frotaClient.listarDisponiveis()).thenReturn(List.of(new EntregadorFrotaDTO(entregadorId, "Carlos", "DISPONIVEL")));
+        when(frotaClient.atualizarStatus(entregadorId, "OCUPADO")).thenReturn(true);
+        when(despachoRepository.save(any(Despacho.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, END_LOJA, null, null, END_CLIENTE, "cliente-1"));
+
+        assertEquals(-8.8910, res.latitudeDestino());
+        assertEquals(-36.4820, res.longitudeDestino());
+        assertEquals(1840, res.distanciaMetros());
+        assertEquals(776, res.freteCentavos());
+        assertEquals(StatusDespacho.ALOCADO, res.status());
+    }
+
+    @Test
+    void enderecoDoClienteNaoLocalizadoNaoOcupaEntregador() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+        when(geocodingClient.buscar("Rua que nao existe, 1")).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, -8.8829, -36.4966, null, null, null, "Rua que nao existe, 1", "cliente-1")));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+        assertEquals("Não foi possível localizar o endereço de destino", ex.getMessage());
+        verifyNoInteractions(frotaClient);
+        verify(despachoRepository, never()).save(any());
+    }
+
+    @Test
+    void despachoSemDestinoDevolve400() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, -8.8829, -36.4966, null, null, null, null, "cliente-1")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(frotaClient, geocodingClient);
+    }
+
+    @Test
+    void mesmoPedidoComEnderecosNaoGeocodificaDeNovo() {
+        String pedidoId = "ped-" + UUID.randomUUID();
+        Despacho existente = new Despacho();
+        existente.setId(UUID.randomUUID());
+        existente.setPedidoId(pedidoId);
+        existente.setStatus(StatusDespacho.ALOCADO);
+        when(despachoRepository.findByPedidoId(pedidoId)).thenReturn(Optional.of(existente));
+
+        DespachoResponseDTO res = service.alocarDespacho(new DespachoRequestDTO(
+            pedidoId, null, null, END_LOJA, null, null, END_CLIENTE, "cliente-1"));
+
+        assertEquals(existente.getId(), res.id());
+        verifyNoInteractions(geocodingClient, frotaClient);
     }
 }

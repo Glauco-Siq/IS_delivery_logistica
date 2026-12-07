@@ -52,8 +52,8 @@ public class DespachoServiceImpl implements DespachoService{
     public record ResultadoAlocacao(DespachoResponseDTO despacho, boolean criadoAgora) {}
     @Override
     public FreteResponseDTO calcularFrete(FreteRequestDTO dto) {
-        CoordenadasDTO origem = resolverPonto("origem", dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem());
-        CoordenadasDTO destino = resolverPonto("destino", dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino());
+        CoordenadasDTO origem = resolverPonto(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), "origem");
+        CoordenadasDTO destino = resolverPonto(dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino(), "destino");
         Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
         int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
         return new FreteResponseDTO(distanciaMetros, freteCentavos);
@@ -67,9 +67,9 @@ public class DespachoServiceImpl implements DespachoService{
             return DespachoResponseDTO.fromEntity(existente.get());
         }
 
-        // Endereços resolvidos antes de ocupar um entregador: se não forem achados, ninguém fica preso
-        CoordenadasDTO origem = resolverPonto("origem", dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem());
-        CoordenadasDTO destino = resolverPonto("destino", dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino());
+        // Endereços primeiro: um endereço não localizado (422) não deve ocupar entregador na Frota
+        CoordenadasDTO origem = resolverPonto(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), "origem");
+        CoordenadasDTO destino = resolverPonto(dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino(), "destino");
         Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
 
         int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
@@ -290,18 +290,19 @@ public class DespachoServiceImpl implements DespachoService{
     }
 
     /**
-     * Ponto da entrega (origem = loja, destino = cliente): pelas coordenadas, se vierem as duas;
-     * senão pelo endereço em texto, convertido no geocoding.
+     * Coordenadas de um ponto (origem = loja, destino = cliente): usa as coordenadas se vierem,
+     * senão converte o endereço em texto. 400 se não vier nenhum dos dois; 422 se o endereço
+     * não for localizado (o cliente deve corrigir o endereço).
      */
-    private CoordenadasDTO resolverPonto(String qual, Double latitude, Double longitude, String endereco) {
+    private CoordenadasDTO resolverPonto(Double latitude, Double longitude, String endereco, String ponto) {
         if (latitude != null && longitude != null) {
             return new CoordenadasDTO(latitude, longitude);
         }
         if (endereco == null || endereco.isBlank()) {
-            throw new BusinessException("Informe as coordenadas ou o endereço de " + qual, HttpStatus.BAD_REQUEST);
+            throw new BusinessException("Informe as coordenadas ou o endereço de " + ponto, HttpStatus.BAD_REQUEST);
         }
         return geocodingClient.buscar(endereco)
             .orElseThrow(() -> new BusinessException(
-                "Não foi possível localizar o endereço de " + qual, HttpStatus.UNPROCESSABLE_ENTITY));
+                "Não foi possível localizar o endereço de " + ponto, HttpStatus.UNPROCESSABLE_ENTITY));
     }
 }

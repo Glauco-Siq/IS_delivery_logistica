@@ -136,8 +136,8 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 ### Despacho — `:8012`
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| POST | `/fretes/calcular` | Calcula frete (retorno em centavos). Loja e cliente por coordenadas ou endereço em texto |
-| POST | `/despachos` | Aloca entregador para um pedido aprovado (`pedido_id` em texto; `cliente_id` opcional; loja e cliente por coordenadas ou endereço em texto) |
+| POST | `/fretes/calcular` | Calcula frete (retorno em centavos), por endereços ou coordenadas |
+| POST | `/despachos` | Aloca entregador para um pedido aprovado, por endereços ou coordenadas (`pedido_id` em texto; `cliente_id` opcional) |
 | GET | `/despachos/{id}` | Consulta despacho |
 | GET | `/despachos?pedido_id=` | Consulta despacho pelo pedido |
 | GET | `/despachos/rastreio?pedido_id=` | Resumo para o front: entregador, posição, progresso (0 a 1) e tempo estimado |
@@ -146,51 +146,75 @@ O `PATCH .../status` devolve **409** quando a transição é proibida: ocupar qu
 | PATCH | `/despachos/{id}/cancelar` | Cancela e libera o entregador |
 | GET | `/saude` | Saúde do serviço e do banco (sem prefixo `/api/v1`) |
 
-#### Endereço da loja e do cliente
-
-Pedidos guarda o endereço do cliente em texto, então o Despacho aceita os dois formatos, tanto no
-`POST /fretes/calcular` quanto no `POST /despachos`:
-
-| Ponto | Coordenadas | Ou endereço em texto |
-|---|---|---|
-| Loja (origem) | `latitudeOrigem` e `longitudeOrigem` | `enderecoOrigem` (ou `endereco_origem`) |
-| Cliente (destino) | `latitudeDestino` e `longitudeDestino` | `enderecoDestino` (ou `endereco_destino`) |
-
-```json
-{
-  "pedidoId": "PED-123",
-  "clienteId": "id-da-conta-do-cliente",
-  "enderecoOrigem": "Avenida Santo Antônio, 100, Garanhuns, PE",
-  "enderecoDestino": "Rua das Flores, 120, Heliópolis, Garanhuns, PE"
-}
-```
-
-- Se vierem coordenadas e endereço, valem as coordenadas.
-- O texto vira latitude e longitude no [Nominatim](https://nominatim.org/) (OpenStreetMap),
-  procurando só no Brasil (`GEOCODING_PAISES`, padrão `br`). Só o texto do endereço sai do
-  Despacho: nem nome, nem id do cliente, nem pedido. O endereço e as coordenadas achadas não vão
-  para o log.
-- Melhor formato: rua, número, bairro, cidade e UF, **sem complemento** (apto, bloco, ponto de
-  referência), que atrapalha a busca.
-- Sem coordenadas e sem endereço → **400** "Informe as coordenadas ou o endereço de destino".
-  Endereço não encontrado (ou Nominatim fora do ar) → **422** "Não foi possível localizar o
-  endereço de destino". Nos dois casos nenhum entregador é ocupado. Para a loja, a mensagem diz
-  "origem".
-- O Nominatim público aceita 1 consulta por segundo: o Despacho espera a vez e guarda em memória
-  os últimos 500 endereços achados. Assim o cálculo do frete e o despacho do mesmo pedido fazem
-  uma busca só.
-- A distância continua em linha reta (Haversine) entre os dois pontos, não pelo trajeto nas ruas.
-
 Ao chegar em `entregue`, o Despacho libera o entregador na Frota e publica `entrega.concluida`
 em Notificações (Equipe 5, `POST /v1/eventos`), que manda o e-mail para o cliente. O evento só
 sai se o despacho tiver `cliente_id`. Variáveis: `NOTIFICACOES_SERVICE_URL` (padrão
 `http://localhost:8014`), `IDENTIDADE_SERVICE_URL` (padrão `http://localhost:8001`, de onde vem
 o token) e `NOTIFICACOES_HABILITADO` (`false` desliga o envio).
 
+### Contrato com Pedidos (Equipe 3)
+
+Pedidos chama o Despacho em dois momentos. Não precisa de token. Em produção (staging):
+`https://logistica-despacho.onrender.com`.
+
+**1. No checkout**: calcular o frete para mostrar ao cliente.
+
+```http
+POST /api/v1/fretes/calcular
+{
+  "enderecoOrigem": "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE",
+  "enderecoDestino": "Rua Dom José, 100, Centro, Garanhuns, PE"
+}
+```
+
+Resposta `200`: `{"distanciaMetros": 1840, "freteCentavos": 776}`.
+
+**2. Quando o pedido for aprovado**: criar a entrega.
+
+```http
+POST /api/v1/despachos
+{
+  "pedidoId": "PED-123",
+  "clienteId": "<sub do token do cliente>",
+  "enderecoOrigem": "Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE",
+  "enderecoDestino": "Rua Dom José, 100, Centro, Garanhuns, PE"
+}
+```
+
+Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, distância e frete.
+
+- **Endereço**: texto com rua, número, bairro, cidade e UF, **sem complemento**. Cada ponto
+  também pode ir por coordenadas (`latitudeOrigem`/`longitudeOrigem`,
+  `latitudeDestino`/`longitudeDestino`); se vierem os dois, valem as coordenadas. Os nomes em
+  snake_case (`pedido_id`, `cliente_id`, `endereco_origem`, `endereco_destino`) também são aceitos.
+- **Idempotência**: mandar de novo o mesmo `pedidoId` devolve o despacho que já existe, sem
+  alocar outro entregador.
+- **`clienteId`**: é o que permite avisar o cliente quando a entrega é concluída (Notificações,
+  Equipe 5). Sem ele a entrega funciona, mas o e-mail não sai.
+- **Geocoding**: o texto vira latitude e longitude no [Nominatim](https://nominatim.org/)
+  (OpenStreetMap), procurando só no Brasil (`GEOCODING_PAISES`, padrão `br`). Só o texto do
+  endereço sai do Despacho (nem nome, nem id do cliente, nem pedido), e o endereço e as
+  coordenadas achadas não vão para o log. O Nominatim público aceita 1 consulta por segundo: o
+  Despacho espera a vez e guarda em memória os últimos 500 endereços achados, então o frete e o
+  despacho do mesmo pedido fazem uma busca só.
+- **Distância**: em linha reta (Haversine) entre os dois pontos, não pelo trajeto nas ruas.
+
+| Status | Quando | O que Pedidos faz |
+|--------|--------|-------------------|
+| 400 | Faltou o `pedidoId`, ou um ponto sem coordenadas nem endereço | Corrigir a chamada |
+| 422 | `Não foi possível localizar o endereço de origem/destino` | Pedir para o cliente (ou a loja) corrigir o endereço |
+| 422 | `Nenhum entregador disponível no momento` | Tentar de novo depois |
+| 503 | A Frota não respondeu | Tentar de novo depois; nada foi gravado |
+
+Em aberto com a Equipe 3: se o endereço da loja vem no pedido ou se a Logística busca no
+Catálogo, e em que momento exato o despacho é chamado (pagamento aprovado?). Enquanto isso, o
+Despacho aceita o endereço da loja no próprio pedido.
+
 ### Integração com as outras equipes
 
 | Equipe | Repositório | Como a Logística participa |
 |--------|-------------|----------------------------|
+| 3 Pedidos | — | Chama `POST /fretes/calcular` no checkout e `POST /despachos` na aprovação (contrato acima) |
 | 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
 | Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
 | Front da Logística | repositório próprio (`logistica-front`) | Telas do entregador, do acompanhamento do cliente e do admin da frota, com login pela Identidade |
@@ -248,7 +272,7 @@ reproduz o fluxo da seção 10 do documento, com testes automáticos em cada req
 | 3. Cancelamento e ordem dos status | voltar status dá 409, cancelar libera o entregador, cancelar de novo dá 409 |
 | 4. Erros de validação | JSON inválido, campos ausentes, id inexistente, latitude fora da faixa, telefone repetido |
 | 5. Resiliência | só roda com um serviço parado (senão é pulada): Frota parada → 503 em ~3 s; Tracking parado → despacho criado mesmo assim |
-| 6. Endereço em texto | frete e despacho com o endereço do cliente em texto (precisa de internet para o OpenStreetMap); endereço que não existe → 422 |
+| 6. Contrato com Pedidos | as chamadas da Equipe 3 com endereços em texto: frete no checkout, endereço não localizado → 422, despacho na aprovação e reenvio sem duplicar (precisa de internet para o OpenStreetMap) |
 
 Ids, telefones e `pedidoId` são gerados a cada execução, então a coleção pode rodar várias vezes
 no mesmo banco. Cada requisição manda um `X-Correlation-Id` novo (`postman-...`), que aparece no

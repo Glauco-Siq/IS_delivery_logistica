@@ -68,8 +68,11 @@ public class GeocodingClient {
     }
 
     /**
-     * Retorna as coordenadas do endereço, ou vazio se não achar ou se o Nominatim estiver fora
-     * do ar. A busca fica restrita aos países de {@code geocoding.paises} (padrão: Brasil).
+     * Retorna as coordenadas do endereço (o da loja e, quando Pedidos não manda coordenadas, o do
+     * cliente), ou vazio se não achar ou se o Nominatim estiver fora do ar. A busca fica restrita
+     * aos países de {@code geocoding.paises} (padrão: Brasil).
+     * O endereço do cliente é dado pessoal: vai ao Nominatim só o necessário (rua, número, bairro,
+     * cidade e UF, sem complemento), ele não vai para o log e no banco ficam só as coordenadas.
      */
     public Optional<CoordenadasDTO> buscar(String endereco) {
         String texto = endereco.trim().replaceAll("\\s+", " ");

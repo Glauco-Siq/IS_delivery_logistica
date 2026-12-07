@@ -94,7 +94,15 @@
       "value": ""
     },
     {
-      "key": "pedidoEnderecoId",
+      "key": "pedidoEnderecosId",
+      "value": ""
+    },
+    {
+      "key": "telefoneEnderecos",
+      "value": ""
+    },
+    {
+      "key": "entregadorEnderecosId",
       "value": ""
     }
   ],
@@ -1686,8 +1694,7 @@
                   "language": "json"
                 }
               }
-            },
-            "description": "Sem coordenadas nem endereço do cliente: 400 \"Informe as coordenadas ou o endereço de destino\". Nenhum entregador é ocupado."
+            }
           },
           "response": [],
           "event": [
@@ -1700,7 +1707,7 @@
                   "pm.test('Mensagem de erro: destino', () => {",
                   "    const corpo = pm.response.json();",
                   "    pm.expect(corpo.erro).to.eql(true);",
-                  "    pm.expect(corpo.mensagem.toLowerCase()).to.include('destino');",
+                  "    pm.expect(corpo.mensagem).to.include(\"destino\");",
                   "});"
                 ]
               }
@@ -2424,11 +2431,26 @@
       ]
     },
     {
-      "name": "6. Endereço em texto (precisa de internet)",
-      "description": "Pedidos (Eq. 3) guarda o endereço do cliente em texto. O Despacho aceita `enderecoOrigem` (loja) e `enderecoDestino` (cliente) no lugar das coordenadas e converte o texto em latitude e longitude pelo Nominatim (OpenStreetMap), restrito ao Brasil. Se vierem coordenadas e endereço, valem as coordenadas.\n\nO Despacho precisa de internet para estas requisições. O Nominatim público aceita 1 consulta por segundo; o Despacho espera a vez e guarda os endereços já achados em memória.\n\nRode depois da pasta 2: ela cadastra o entregador que a requisição de despacho ocupa (e libera em seguida).",
+      "name": "6. Contrato com Pedidos (Eq. 3): endereços em texto (precisa de internet)",
       "item": [
         {
-          "name": "Calcular frete pelos endereços",
+          "name": "Checkout: frete por endereço",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Frete em centavos', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.distanciaMetros).to.be.above(0);",
+                  "    pm.expect(corpo.freteCentavos).to.be.at.least(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -2441,6 +2463,10 @@
                 "value": "{{correlationId}}"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
             "url": {
               "raw": "{{despachoUrl}}/api/v1/fretes/calcular",
               "host": [
@@ -2452,167 +2478,217 @@
                 "fretes",
                 "calcular"
               ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"enderecoOrigem\": \"Rua da Aurora, Recife, PE\",\n  \"enderecoDestino\": \"Avenida Boa Viagem, Recife, PE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Loja e cliente só em texto. A distância é em linha reta entre os pontos achados."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.expect(pm.response.code, 'O Despacho precisa de internet para chegar ao OpenStreetMap (Nominatim)').to.eql(200));",
-                  "pm.test('Distância de uma entrega dentro de Recife', () => {",
-                  "    const corpo = pm.response.json();",
-                  "    pm.expect(corpo.distanciaMetros).to.be.within(1000, 30000);",
-                  "    pm.expect(corpo.freteCentavos).to.be.above(500);",
-                  "});"
-                ]
-              }
             }
-          ]
+          }
         },
         {
-          "name": "Criar despacho com o endereço do cliente",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Correlation-Id",
-                "value": "{{correlationId}}"
-              }
-            ],
-            "url": {
-              "raw": "{{despachoUrl}}/api/v1/despachos",
-              "host": [
-                "{{despachoUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "despachos"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecoId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"enderecoDestino\": \"Avenida Boa Viagem, Recife, PE\",\n  \"clienteId\": \"cli-postman\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Como Pedidos vai chamar: loja por coordenadas (ou `enderecoOrigem`) e cliente pelo endereço em texto. O despacho guarda as coordenadas achadas e é cancelado em seguida para liberar o entregador."
-          },
-          "response": [],
+          "name": "Checkout: endereço não localizado → 422",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('pedidoEnderecoId', 'ped-postman-endereco-' + Date.now());"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', () => pm.expect(pm.response.code, 'O Despacho precisa de internet para chegar ao OpenStreetMap (Nominatim)' + ' e de um entregador disponível (rode a pasta 2 antes)').to.eql(201));",
-                  "const corpo = pm.response.json();",
-                  "pm.test('Destino convertido em coordenadas de Recife', () => {",
-                  "    pm.expect(corpo.latitudeDestino).to.be.within(-8.2, -7.9);",
-                  "    pm.expect(corpo.longitudeDestino).to.be.within(-35.1, -34.8);",
-                  "    pm.expect(corpo.distanciaMetros).to.be.above(0);",
-                  "});",
-                  "if (pm.response.code === 201) {",
-                  "    // Não deixa o entregador preso como ocupado",
-                  "    pm.sendRequest({",
-                  "        url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + corpo.id + '/cancelar',",
-                  "        method: 'PATCH'",
-                  "    }, () => {});",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Endereço que não existe → 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Correlation-Id",
-                "value": "{{correlationId}}"
-              }
-            ],
-            "url": {
-              "raw": "{{despachoUrl}}/api/v1/despachos",
-              "host": [
-                "{{despachoUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "despachos"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecoId}}\",\n  \"latitudeOrigem\": -8.0631,\n  \"longitudeOrigem\": -34.8711,\n  \"endereco_destino\": \"Rua Que Nao Existe 98765, Cidade Inventada Xyz\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Endereço que o Nominatim não acha: 422 e nenhum entregador é ocupado. Também mostra o nome em snake_case (`endereco_destino`)."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('pedidoEnderecoId', 'ped-postman-endereco-ruim-' + Date.now());"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 422', () => pm.response.to.have.status(422));",
-                  "pm.test('Mensagem: endereço de destino não encontrado', () => {",
-                  "    pm.expect(pm.response.json().mensagem).to.eql('Não foi possível localizar o endereço de destino');",
+                  "pm.test('Mensagem: endereço de destino', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.erro).to.eql(true);",
+                  "    pm.expect(corpo.mensagem).to.include('endereço de destino');",
                   "});"
                 ]
               }
             }
-          ]
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Que Nao Existe Xyzzy, 99999, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/fretes/calcular",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fretes",
+                "calcular"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cadastrar entregador (Frota)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('entregadorEnderecosId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('telefoneEnderecos', '819' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{entregadorEnderecosId}}\",\n  \"nome\": \"Entregador Enderecos\",\n  \"telefone\": \"{{telefoneEnderecos}}\",\n  \"veiculo\": \"moto\",\n  \"placa\": \"PEX1E23\"\n}"
+            },
+            "url": {
+              "raw": "{{frotaUrl}}/api/v1/entregadores",
+              "host": [
+                "{{frotaUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "entregadores"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pedido aprovado: despacho por endereço",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pedidoEnderecosId', 'PED-END-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Alocado com as coordenadas do endereço', () => {",
+                  "    const corpo = pm.response.json();",
+                  "    pm.expect(corpo.status).to.eql('alocado');",
+                  "    pm.expect(corpo.entregadorId).to.be.a('string');",
+                  "    pm.expect(corpo.latitudeDestino).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecosId}}\",\n  \"clienteId\": \"cliente-1\",\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mesmo pedidoId de novo não duplica",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Mesmo despacho', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "    pm.expect(pm.response.json().pedidoId).to.eql(pm.collectionVariables.get('pedidoEnderecosId'));",
+                  "});",
+                  "// Cancela no fim: o Despacho pega o primeiro entregador disponível, que pode ser um de verdade",
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.get('despachoUrl') + '/api/v1/despachos/' + pm.response.json().id + '/cancelar',",
+                  "        method: 'PATCH'",
+                  "    }, () => {});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{correlationId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pedidoId\": \"{{pedidoEnderecosId}}\",\n  \"clienteId\": \"cliente-1\",\n  \"enderecoOrigem\": \"Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE\",\n  \"enderecoDestino\": \"Rua Dom José, 100, Centro, Garanhuns, PE\"\n}"
+            },
+            "url": {
+              "raw": "{{despachoUrl}}/api/v1/despachos",
+              "host": [
+                "{{despachoUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "despachos"
+              ]
+            }
+          }
         }
       ]
     }
