@@ -14,7 +14,10 @@ import jakarta.validation.constraints.Size;
  *
  * <p>Origem (loja) e destino (cliente) podem vir por coordenadas ou por endereço em texto
  * (rua, número, bairro, cidade e UF, sem complemento). Se vierem os dois, valem as coordenadas.
- * Os nomes em snake_case (pedido_id, cliente_id, endereco_origem, endereco_destino) também são aceitos.
+ * A origem também pode vir só pelo restauranteId: aí o Despacho busca onde fica a loja no Catálogo (Eq. 2),
+ * como combinado com Pedidos.
+ * Os nomes em snake_case (pedido_id, cliente_id, endereco_origem, endereco_destino, restaurante_id)
+ * também são aceitos.
  */
 public record DespachoRequestDTO(
     @JsonAlias("pedido_id")
@@ -28,17 +31,26 @@ public record DespachoRequestDTO(
     @JsonAlias("endereco_destino")
     @Size(max = 300) String enderecoDestino,
     @JsonAlias("cliente_id")
-    @Size(max = 128) String clienteId
+    @Size(max = 128) String clienteId,
+    @JsonAlias("restaurante_id")
+    @Size(max = 64) String restauranteId
 ) {
+    /** Sem restauranteId (formato usado antes da busca da loja no Catálogo). */
+    public DespachoRequestDTO(String pedidoId, Double latitudeOrigem, Double longitudeOrigem, String enderecoOrigem,
+                              Double latitudeDestino, Double longitudeDestino, String enderecoDestino, String clienteId) {
+        this(pedidoId, latitudeOrigem, longitudeOrigem, enderecoOrigem, latitudeDestino, longitudeDestino,
+            enderecoDestino, clienteId, null);
+    }
+
     /** Origem e destino só por coordenadas (formato usado antes do geocoding). */
     public DespachoRequestDTO(String pedidoId, Double latitudeOrigem, Double longitudeOrigem,
                               Double latitudeDestino, Double longitudeDestino, String clienteId) {
-        this(pedidoId, latitudeOrigem, longitudeOrigem, null, latitudeDestino, longitudeDestino, null, clienteId);
+        this(pedidoId, latitudeOrigem, longitudeOrigem, null, latitudeDestino, longitudeDestino, null, clienteId, null);
     }
 
     /** Origem por endereço e destino por coordenadas (formato usado antes do endereço de destino). */
     public DespachoRequestDTO(String pedidoId, Double latitudeOrigem, Double longitudeOrigem, String enderecoOrigem,
                               Double latitudeDestino, Double longitudeDestino, String clienteId) {
-        this(pedidoId, latitudeOrigem, longitudeOrigem, enderecoOrigem, latitudeDestino, longitudeDestino, null, clienteId);
+        this(pedidoId, latitudeOrigem, longitudeOrigem, enderecoOrigem, latitudeDestino, longitudeDestino, null, clienteId, null);
     }
 }

@@ -1,5 +1,7 @@
 package br.com.delivery.despacho.services;
 
+import br.com.delivery.despacho.clients.CatalogoClient;
+import br.com.delivery.despacho.clients.CatalogoClient.LocalRestaurante;
 import br.com.delivery.despacho.clients.FrotaClient;
 import br.com.delivery.despacho.clients.FrotaClient.EntregadorFrotaDTO;
 import br.com.delivery.despacho.clients.GeocodingClient;
@@ -30,6 +32,7 @@ public class DespachoServiceImpl implements DespachoService{
     private final TrackingClient trackingClient;
     private final NotificacoesClient notificacoesClient;
     private final GeocodingClient geocodingClient;
+    private final CatalogoClient catalogoClient;
 
     /** Status que podem ser definidos pelo PATCH de status; cancelar tem rota própria. */
     private static final EnumSet<StatusDespacho> STATUS_DE_ANDAMENTO =
@@ -52,7 +55,7 @@ public class DespachoServiceImpl implements DespachoService{
     public record ResultadoAlocacao(DespachoResponseDTO despacho, boolean criadoAgora) {}
     @Override
     public FreteResponseDTO calcularFrete(FreteRequestDTO dto) {
-        CoordenadasDTO origem = resolverPonto(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), "origem");
+        CoordenadasDTO origem = resolverOrigem(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), dto.restauranteId());
         CoordenadasDTO destino = resolverPonto(dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino(), "destino");
         Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
         int freteCentavos = calcularValorFreteCentavos(distanciaMetros);
@@ -68,7 +71,7 @@ public class DespachoServiceImpl implements DespachoService{
         }
 
         // Endereços primeiro: um endereço não localizado (422) não deve ocupar entregador na Frota
-        CoordenadasDTO origem = resolverPonto(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), "origem");
+        CoordenadasDTO origem = resolverOrigem(dto.latitudeOrigem(), dto.longitudeOrigem(), dto.enderecoOrigem(), dto.restauranteId());
         CoordenadasDTO destino = resolverPonto(dto.latitudeDestino(), dto.longitudeDestino(), dto.enderecoDestino(), "destino");
         Integer distanciaMetros = Haversine.calcularDistanciaMetros(origem.latitude(), origem.longitude(), destino.latitude(), destino.longitude());
 
@@ -295,6 +298,30 @@ public class DespachoServiceImpl implements DespachoService{
      * senão converte o endereço em texto. 400 se não vier nenhum dos dois; 422 se o endereço
      * não for localizado (o cliente deve corrigir o endereço).
      */
+    /**
+     * Origem (loja): coordenadas, endereço em texto ou, como combinado com Pedidos, o restauranteId,
+     * buscando no Catálogo (Eq. 2) onde fica a loja. 422 se o Catálogo não conhecer o restaurante
+     * ou não tiver o endereço dele; 503 se o Catálogo não responder.
+     */
+    private CoordenadasDTO resolverOrigem(Double latitude, Double longitude, String endereco, String restauranteId) {
+        boolean temCoordenadas = latitude != null && longitude != null;
+        boolean temEndereco = endereco != null && !endereco.isBlank();
+        if (temCoordenadas || temEndereco || restauranteId == null || restauranteId.isBlank()) {
+            return resolverPonto(latitude, longitude, endereco, "origem");
+        }
+
+        LocalRestaurante local = catalogoClient.buscarLocal(restauranteId.trim())
+            .orElseThrow(() -> new BusinessException(
+                "Restaurante não encontrado no Catálogo", HttpStatus.UNPROCESSABLE_ENTITY));
+        if (local.temCoordenadas()) {
+            return new CoordenadasDTO(local.latitude(), local.longitude());
+        }
+        if (local.temEndereco()) {
+            return resolverPonto(null, null, local.endereco(), "origem");
+        }
+        throw new BusinessException("O Catálogo não informou o endereço do restaurante", HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
     private CoordenadasDTO resolverPonto(Double latitude, Double longitude, String endereco, String ponto) {
         if (latitude != null && longitude != null) {
             return new CoordenadasDTO(latitude, longitude);
