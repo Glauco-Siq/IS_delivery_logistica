@@ -19,14 +19,14 @@ import org.springframework.web.client.RestClient;
  * Combinado com Pedidos (Eq. 3): o endereço da loja não vem no pedido, a Logística busca no Catálogo
  * pelo restauranteId.
  *
- * <p>A rota e o formato da resposta do Catálogo ainda não foram publicados. Por isso:
- * <ul>
- *   <li>URL e rota são configuráveis (CATALOGO_SERVICE_URL e CATALOGO_ROTA_RESTAURANTE);</li>
- *   <li>a resposta é lida de forma flexível: coordenadas (latitude/longitude, no topo ou dentro de
- *       endereco/localizacao/coordenadas) ou endereço em texto, ou ainda um objeto endereco com
- *       logradouro/rua, numero, bairro, cidade e uf/estado (o complemento é ignorado).</li>
- * </ul>
- * Quando o contrato for publicado, só esta classe precisa mudar.
+ * <p>Contrato do Catálogo (repositório CatalogosDelivery, serviço restaurantes-service):
+ * {@code GET /api/restaurantes/{id}} é público (sem token), devolve 404 para restaurante inexistente
+ * e traz o endereço em campos no topo: logradouro, numero, complemento, bairro, cidade, estado e cep.
+ * Não há coordenadas, então o endereço vai para o geocoding (sem complemento e sem CEP).
+ * Local: http://localhost:8004. Staging: https://catalogo-restaurantes.onrender.com.
+ *
+ * <p>URL e rota são configuráveis (CATALOGO_SERVICE_URL e CATALOGO_ROTA_RESTAURANTE), e a leitura
+ * também aceita latitude/longitude ou um objeto endereco, caso o Catálogo passe a mandar.
  */
 @Component
 public class CatalogoClient {
@@ -48,7 +48,7 @@ public class CatalogoClient {
     private final String rotaRestaurante;
 
     @Autowired
-    public CatalogoClient(@Value("${services.catalogo.url:http://localhost:8005}") String baseUrl,
+    public CatalogoClient(@Value("${services.catalogo.url:http://localhost:8004}") String baseUrl,
                           @Value("${services.catalogo.rota-restaurante:/api/restaurantes/{id}}") String rotaRestaurante,
                           @Value("${services.http.timeout-conexao:3s}") Duration timeoutConexao,
                           @Value("${services.http.timeout-leitura:10s}") Duration timeoutLeitura) {

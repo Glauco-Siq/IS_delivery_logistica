@@ -202,12 +202,11 @@ Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, dist
 | 422 | `Nenhum entregador disponível no momento` | Tentar de novo depois |
 | 503 | A Frota ou o Catálogo não responderam | Tentar de novo depois; nada foi gravado |
 
-A rota do Catálogo ainda não foi publicada pela Equipe 2. Por enquanto o Despacho chama
-`GET {CATALOGO_SERVICE_URL}/api/restaurantes/{id}` (padrão `http://localhost:8005`) e lê
-`latitude`/`longitude` ou `endereco` (texto, ou objeto com `logradouro`/`rua`, `numero`, `bairro`,
-`cidade`, `uf`). Quando o contrato sair, basta ajustar `CATALOGO_SERVICE_URL` e
-`CATALOGO_ROTA_RESTAURANTE` (ex.: `/v1/restaurantes/{id}`) e, se os nomes dos campos forem outros, a
-classe `CatalogoClient`.
+O Despacho consulta o serviço de **Restaurantes** do Catálogo
+([CatalogosDelivery](https://github.com/MarcusV4/CatalogosDelivery)): `GET /api/restaurantes/{id}`,
+público (sem token). O endereço vem nos campos `logradouro`, `numero`, `bairro`, `cidade` e `estado`
+e vai para o geocoding (sem complemento e sem CEP). URL em `CATALOGO_SERVICE_URL`: local
+`http://localhost:8004`, staging `https://catalogo-restaurantes.onrender.com`.
 
 Em aberto com a Equipe 3: em que momento exato o despacho é chamado (quando o pedido vira `pago`?)
 e de onde vem o endereço de entrega do cliente, que hoje não existe no pedido nem no checkout.
@@ -216,7 +215,8 @@ e de onde vem o endereço de entrega do cliente, que hoje não existe no pedido 
 
 | Equipe | Repositório | Como a Logística participa |
 |--------|-------------|----------------------------|
-| 3 Pedidos | — | Chama `POST /fretes/calcular` no checkout e `POST /despachos` na aprovação (contrato acima) |
+| 2 Catálogo | [CatalogosDelivery](https://github.com/MarcusV4/CatalogosDelivery) | Despacho busca o endereço da loja em `GET /api/restaurantes/{id}` (Restaurantes, porta 8004) |
+| 3 Pedidos | [Checkout](https://github.com/LKS-16/Checkout) | Chama `POST /fretes/calcular` no checkout e `POST /despachos` na aprovação (contrato acima) |
 | 5 Financeiro | [delivery-financeiro](https://github.com/OcimarSchroederJR/delivery-financeiro) | Despacho publica `entrega.concluida` em Notificações |
 | Front (Zeppel) | [delivery-front](https://github.com/joaogabrielarj/delivery-front) | Tela do pedido usa `GET /despachos/rastreio` |
 | Front da Logística | repositório próprio (`logistica-front`) | Telas do entregador, do acompanhamento do cliente e do admin da frota, com login pela Identidade |

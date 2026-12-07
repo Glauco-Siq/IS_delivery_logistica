@@ -117,4 +117,40 @@ class CatalogoClientTest {
         assertFalse(local.temCoordenadas());
         assertFalse(local.temEndereco());
     }
+
+    @Test
+    void leARespostaRealDoServicoDeRestaurantes() {
+        CatalogoClient cliente = criar("/api/restaurantes/{id}");
+        server.expect(requestTo("http://localhost:8005/api/restaurantes/7"))
+            .andRespond(withSuccess("""
+                {
+                  "restauranteId": 7,
+                  "restauranteNome": "Pizzaria do Centro",
+                  "restauranteDesc": "Pizzas",
+                  "logradouro": "Avenida Rui Barbosa",
+                  "numero": "1000",
+                  "complemento": "Loja 2",
+                  "bairro": "Heliópolis",
+                  "cidade": "Garanhuns",
+                  "estado": "PE",
+                  "cep": "55296-000",
+                  "restauranteTelefone": "8737610000",
+                  "urlImagem": null,
+                  "ownerUserId": "6f1c2a9e-1b2d-4c3e-8f4a-5b6c7d8e9f01",
+                  "statusRestaurante": "ABERTO",
+                  "categoriaRestaurante": "PIZZARIA",
+                  "taxaEntrega": 550,
+                  "pedidoMinimo": null,
+                  "tempoEstimadoMin": 30,
+                  "tempoEstimadoMax": 45,
+                  "abertoAgora": true
+                }
+                """, MediaType.APPLICATION_JSON));
+
+        LocalRestaurante local = cliente.buscarLocal("7").orElseThrow();
+
+        assertFalse(local.temCoordenadas());
+        assertEquals("Avenida Rui Barbosa, 1000, Heliópolis, Garanhuns, PE", local.endereco());
+        server.verify();
+    }
 }
