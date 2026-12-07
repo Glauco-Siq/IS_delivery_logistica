@@ -224,8 +224,11 @@ Resposta `201` com `id`, `entregadorId`, `status` (`alocado`), coordenadas, dist
 O Despacho consulta o serviço de **Restaurantes** do Catálogo
 ([CatalogosDelivery](https://github.com/MarcusV4/CatalogosDelivery)): `GET /api/restaurantes/{id}`,
 público (sem token). O endereço vem nos campos `logradouro`, `numero`, `bairro`, `cidade` e `estado`
-e vai para o geocoding (sem complemento e sem CEP). URL em `CATALOGO_SERVICE_URL`: local
-`http://localhost:8004`, staging `https://catalogo-restaurantes.onrender.com`.
+e vai para o geocoding (sem complemento e sem CEP). URL em `CATALOGO_SERVICE_URL`: o Despacho
+rodando direto na máquina usa `http://localhost:8004`; o `docker-compose.yml` e o `render.yaml`
+apontam para o staging, `https://catalogo-restaurantes.onrender.com`. Com o Catálogo rodando na
+sua máquina, ponha `CATALOGO_SERVICE_URL=http://host.docker.internal:8004` no `.env`. Sem um
+Catálogo acessível, pedido que vem só com `restauranteId` recebe 503.
 
 Em aberto com a Equipe 3: em que momento exato o despacho é chamado (quando o pedido vira `pago`?)
 e de onde vem o endereço de entrega do cliente, que hoje não existe no pedido nem no checkout.
